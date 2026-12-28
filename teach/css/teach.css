@@ -93,7 +93,9 @@ footer p+p{margin-top:6px}
 
 /* course page */
 .course{display:grid;grid-template-columns:270px minmax(0,1fr);gap:clamp(20px,3vw,44px);max-width:var(--wide);margin:0 auto;padding:28px var(--gutter) 0;align-items:start}
-.legs{position:sticky;top:12px;list-style:none;padding:0;margin:0;counter-reset:leg -1}
+/* The whole side column sticks, so the portfolio box always sits below the list and never over it. */
+.course>aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+.legs{list-style:none;padding:0;margin:0}
 .legs li{margin:0}
 .legs a{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:9px 10px;border-radius:10px;text-decoration:none;color:var(--ink);line-height:1.25}
 .legs a:hover{background:var(--foam)}
@@ -324,7 +326,8 @@ select,input[type=text],input[type=search],input[type=date],textarea{width:100%;
 
 @media (max-width:860px){
   .course{grid-template-columns:1fr;padding-top:0}
-  .legs{position:static;display:flex;overflow-x:auto;gap:4px;margin:0 calc(var(--gutter)*-1);padding:10px var(--gutter);background:var(--foam);scrollbar-width:thin}
+  .course>aside{position:static;max-height:none;overflow:visible}
+  .legs{display:flex;overflow-x:auto;gap:4px;margin:0 calc(var(--gutter)*-1);padding:10px var(--gutter);background:var(--foam);scrollbar-width:thin}
   .legs a{grid-template-columns:28px auto;white-space:nowrap}
   .legs small,.legs .min{display:none}
   .bag{display:none}

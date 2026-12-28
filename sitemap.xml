@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://computing.sg/aseanmath/</loc></url>
+  <url><loc>https://computing.sg/aseanmath/teach/</loc></url>
+  <url><loc>https://computing.sg/aseanmath/teach/primary.html</loc></url>
+  <url><loc>https://computing.sg/aseanmath/teach/finder.html</loc></url>
+  <url><loc>https://computing.sg/aseanmath/teach/class.html</loc></url>
   <url><loc>https://computing.sg/mathbn/</loc></url>
   <url><loc>https://computing.sg/mathid/</loc></url>
   <url><loc>https://computing.sg/mathkh/</loc></url>

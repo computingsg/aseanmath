@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- guard: written by tools/secure.py -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'">
+<!-- /guard -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topic finder · maths pages checked against the 21st century competencies</title>
+<meta name="description" content="Search 2,300 primary maths pages from 11 ASEAN countries, see which emerging 21st century competencies each one practises, and get prompts to strengthen it with AI.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Topic finder · maths pages checked against the 21st century competencies">
+<meta property="og:description" content="Search 2,300 primary maths pages from 11 ASEAN countries, see which emerging 21st century competencies each one practises, and get prompts to strengthen it with AI.">
+<meta property="og:image" content="https://computing.sg/aseanmath/img/asean/og.jpg">
+<link rel="icon" href="../img/favicon.svg?v=leo2" type="image/svg+xml">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#004a67">
+<link rel="stylesheet" href="css/teach.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="top"><div class="top-in">
+  <a class="brand" href="./">Maths Thinkers around ASEAN<small>For teachers · AI and 21st century competencies</small></a>
+  <nav aria-label="Teachers' pages">
+    <a href="./">Programme</a>
+    <a href="primary.html">Primary course</a>
+    <a href="finder.html" aria-current="page">Topic finder</a>
+    <a href="class.html">Class kit</a>
+  </nav>
+</div></div>
+<header class="head"><div class="head-in">
+  <p class="eyebrow">Topic finder</p>
+  <h1>Find a page. Check it. Make it stronger.</h1>
+  <p class="lede">Every primary page of the 11 country sites, with a first check against MOE's three emerging 21st century competencies. Open a page to judge it yourself and to copy a prompt for Google Gemini.</p>
+</div></header>
+<main id="main" class="wrap">
+  <form class="finder-bar" id="bar" role="search">
+    <div class="field"><label for="country">Country</label><select id="country"></select></div>
+    <div class="field"><label for="q">Search topics, stories and syllabus notes</label><input type="search" id="q" placeholder="fractions, calendar, hawker, area …" autocomplete="off"></div>
+    <div class="chips wide" id="levels" role="group" aria-label="Level"></div>
+    <div class="chips wide" id="groups" role="group" aria-label="Competency"></div>
+    <div class="chips wide" id="status" role="group" aria-label="Show"></div>
+  </form>
+  <div class="cover" id="cover" aria-live="polite"></div>
+  <p class="key"><span><span class="mark yes B">B</span>a question is labelled with it</span><span><span class="mark maybe B">B</span>possible: found by a word search, so check it</span><span><span class="mark">B</span>not found</span></p>
+  <p class="count" id="count" role="status"></p>
+  <ul class="rows" id="rows"></ul>
+  <noscript><p class="note-box">The finder needs JavaScript. The topic lists are in <a href="data/sg.json">data/sg.json</a> and the other files in that folder.</p></noscript>
+  <section class="band">
+    <h2>How to read the check</h2>
+    <p>A competency counts on a page only if the pupil has to use it to answer. A festival in the background does not make a question cross-cultural. On the Singapore site, a first pass in December 2026 labelled single questions with this rule. Labels on other countries' pages are carried over when the question is the same one, except labels about a place or a culture.</p>
+    <p>Most pages have no label. That does not mean they are weak maths pages. It means the competency is not yet practised there on purpose, and each page comes with one idea for adding it. Your judgement is saved in this browser, and it is the one that counts.</p>
+  </section>
+</main>
+<div class="planbar" id="planbar" hidden></div>
+<footer>
+  <p>Made by <a href="https://computing.sg" rel="noopener">ComputingSG</a> on top of the <a href="../">11 Maths Thinkers sites</a>. What you do here is saved in this browser only.</p>
+  <p>Not an official page of AI Singapore, the ASEAN Foundation, Google or MOE. The labels and ideas are a first pass written with AI in December 2026, and a teacher has not checked them yet.</p>
+</footer>
+<script type="module" src="js/finder.js?v=1"></script>
+</body>
+</html>

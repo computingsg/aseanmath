@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- guard: written by tools/secure.py -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'">
+<!-- /guard -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class kit · four maths lessons about thinking with AI</title>
+<meta name="description" content="Four ready lessons for primary maths classes, in a version with no AI for Primary 1 to 3 and a teacher-led version for Primary 4 to 6, with tools for the class screen and a planner.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Class kit · four maths lessons about thinking with AI">
+<meta property="og:description" content="Four ready lessons for primary maths classes, in a version with no AI for Primary 1 to 3 and a teacher-led version for Primary 4 to 6, with tools for the class screen and a planner.">
+<meta property="og:image" content="https://computing.sg/aseanmath/img/asean/og.jpg">
+<link rel="icon" href="../img/favicon.svg?v=leo2" type="image/svg+xml">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#004a67">
+<link rel="stylesheet" href="css/teach.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="top"><div class="top-in">
+  <a class="brand" href="./">Maths Thinkers around ASEAN<small>For teachers · AI and 21st century competencies</small></a>
+  <nav aria-label="Teachers' pages">
+    <a href="./">Programme</a>
+    <a href="primary.html">Primary course</a>
+    <a href="finder.html">Topic finder</a>
+    <a href="class.html" aria-current="page">Class kit</a>
+  </nav>
+</div></div>
+<header class="head"><div class="head-in">
+  <p class="eyebrow">Class kit · for pupils, led by you</p>
+  <h1>Four lessons for your class</h1>
+  <p class="lede">What the course becomes in your classroom: four short lessons on maths you were going to teach anyway. Each one practises a 21st century competency and teaches one true thing about AI.</p>
+</div></header>
+<main id="main" class="wrap">
+  <section class="band">
+    <h2>Choose your pupils</h2>
+    <div class="band-tabs" role="tablist" aria-label="Level">
+      <button type="button" role="tab" data-band="low">Primary 1 to 3<small>No AI in pupils' hands</small></button>
+      <button type="button" role="tab" data-band="high">Primary 4 to 6<small>You lead, on the class screen</small></button>
+    </div>
+    <p class="note-box" id="rule"></p>
+    <div class="grid" id="lessons"></div>
+    <p class="source">The rule for each level follows <a href="https://www.moe.gov.sg/news/parliamentary-replies/20260506-ai-usage-in-schools" target="_blank" rel="noopener">MOE's reply in Parliament on 6 May 2026</a>. Your school's own rules come first.</p>
+  </section>
+  <section class="band" aria-labelledby="tools">
+    <h2 id="tools">Two tools for the class screen</h2>
+    <p>Both work without any AI. Put them on the screen and let the class do the talking.</p>
+    <div class="grid g2">
+      <div class="deck" aria-labelledby="robot-h">
+        <h3 id="robot-h">Robot Says</h3>
+        <p class="small" style="color:#dff2f1">Is the robot right? Vote, then check. Sometimes it is.</p>
+        <div class="card-face" id="robot-face" aria-live="polite"></div>
+        <div class="vote" id="robot-vote"></div>
+      </div>
+      <div class="deck" aria-labelledby="ask-h">
+        <h3 id="ask-h">Question cards</h3>
+        <p class="small" style="color:#dff2f1">For Question Partners: the helper may only ask.</p>
+        <div class="card-face" id="ask-face" aria-live="polite"></div>
+        <button class="btn" type="button" id="ask-next">Draw another question</button>
+      </div>
+    </div>
+  </section>
+  <section class="band" id="planner" aria-labelledby="planner-h">
+    <h2 id="planner-h">Plan your four lessons</h2>
+    <p>Give each lesson a page from your plan and a week. The plan is kept in this browser. Print it for your partner and your head of department.</p>
+    <div class="planner">
+      <form id="plan-form" class="no-print"></form>
+      <div class="sheet" id="sheet" aria-live="polite"></div>
+    </div>
+  </section>
+  <noscript><p class="note-box">The lessons and the planner need JavaScript.</p></noscript>
+</main>
+<footer>
+  <p>Made by <a href="https://computing.sg" rel="noopener">ComputingSG</a> on top of the <a href="../">11 Maths Thinkers sites</a>. What you do here is saved in this browser only.</p>
+  <p>Not an official page of AI Singapore, the ASEAN Foundation, Google or MOE. The labels and ideas are a first pass written with AI in December 2026, and a teacher has not checked them yet.</p>
+</footer>
+<script type="module" src="js/class.js?v=1"></script>
+</body>
+</html>

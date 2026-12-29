@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- guard: written by tools/secure.py -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'">
+<!-- /guard -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson workflow · from one maths question to a lesson plan and a cascade plan</title>
+<meta name="description" content="For Singapore primary maths teachers: pick a question, check it against the emerging 21st century competencies with Google Gemini, make it 21CC-enabled, and build a lesson plan and a cascade plan that you judge and approve.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lesson workflow · from one maths question to a lesson plan and a cascade plan">
+<meta property="og:description" content="Pick a Singapore maths question, check it against the emerging 21st century competencies with Google Gemini, and build a lesson plan and a cascade plan that you judge and approve.">
+<meta property="og:image" content="https://computing.sg/aseanmath/img/asean/og.jpg">
+<link rel="icon" href="../img/favicon.svg?v=leo2" type="image/svg+xml">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#004a67">
+<link rel="stylesheet" href="css/teach.css?v=3">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="top"><div class="top-in">
+  <a class="brand" href="./">Maths Thinkers around ASEAN<small>For teachers · AI and 21st century competencies</small></a>
+  <nav aria-label="Teachers' pages">
+    <a href="./">Programme</a>
+    <a href="workflow.html" aria-current="page">Lesson workflow</a>
+    <a href="primary.html">Primary course</a>
+    <a href="finder.html">Topic finder</a>
+    <a href="class.html">Class kit</a>
+  </nav>
+</div></div>
+<header class="head no-print"><div class="head-in">
+  <p class="eyebrow">Lesson workflow · Singapore primary maths</p>
+  <h1>From one question to a plan for every class</h1>
+  <p class="lede">Choose which of the nine parts of the emerging 21st century competencies your lesson should develop, and the topic you teach next. Keep the questions that already build them, and make the others do so with Google Gemini. Then build a lesson plan, and a cascade plan for the rest of the pupils. Gemini drafts. You judge every draft, and you approve it, send it back or reject it.</p>
+  <p class="cta"><button class="btn" type="button" id="example">Try the worked example</button><button class="btn ghost" type="button" id="fresh">Start a new plan</button></p>
+  <p class="say" id="start-out" hidden role="alert"></p>
+</div></header>
+<main id="main" class="wrap wf">
+  <div class="lanes-key no-print">
+    <p class="ai"><b>Gemini drafts</b>A violet box is work that Google Gemini does. You copy a prompt into Gemini and paste its reply back here.</p>
+    <p class="me"><b>You judge and decide</b>A green box is yours. Nothing goes into a plan until you approve it, and you answer for it.</p>
+  </div>
+  <details class="peek no-print"><summary>Who does what in the six steps</summary><div id="who-table"></div></details>
+  <p class="note-box no-print" id="example-on" hidden>You are in the worked example. The Primary 4 topic “Planning Time Wisely” is open in step 1, and the example goes on with its question 3. Wherever Gemini is asked, use “Use the example reply”, which was written in advance, or paste a real reply instead. “Start a new plan” leaves the example.</p>
+  <ol class="wf-steps no-print" id="steps" aria-label="Steps of the workflow"></ol>
+  <section id="stage"></section>
+  <noscript><p class="note-box">The workflow needs JavaScript. The questions are in <a href="data/q/sg-4.json">data/q</a>.</p></noscript>
+  <section class="band no-print">
+    <h2>What this page rests on</h2>
+    <ul>
+      <li><b>Singapore first.</b> The topics and questions are the 202 primary pages of <a href="../../mathsg/">SG Maths Thinkers</a>, with tags from its <a href="../../mathsg/align.html">map of the MOE syllabuses</a>. The other ten countries are in the <a href="finder.html">topic finder</a>.</li>
+      <li><b>The nine parts.</b> MOE names three emerging 21st century competencies. This page splits each into three parts and gives each a look-for in a maths question. The look-fors are working definitions written for this page, and they are not MOE's wording. If your school has its own descriptors, they come first.</li>
+      <li><b>Gemini by copy and paste.</b> The page does not connect to Gemini. You see every prompt before it is sent, and the page works with any Google account. Each prompt asks for a reply in a fixed format, which the page lays out for you.</li>
+      <li><b>What the page checks.</b> It checks the structure of a plan: that every outcome has an activity and an assessment, and that the minutes add up. It cannot check the maths or the fit to your pupils.</li>
+      <li><b>Your data.</b> The plan and its record are kept in this browser only. Do not type a pupil's name, work or mark into this page or into Gemini.</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <p>Made by <a href="https://computing.sg" rel="noopener">ComputingSG</a> on top of the <a href="../">11 Maths Thinkers sites</a>. What you do here is saved in this browser only.</p>
+  <p>Not an official page of AI Singapore, the ASEAN Foundation, Google or MOE. The labels on the questions are a first pass written with AI in December 2026, and a teacher has not checked them yet.</p>
+</footer>
+<script type="module" src="js/workflow.js?v=1"></script>
+</body>
+</html>

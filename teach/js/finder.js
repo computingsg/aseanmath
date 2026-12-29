@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const url = new URL(location.href);
 const state = { c: COUNTRIES[url.searchParams.get('c')] ? url.searchParams.get('c') : get('country', 'sg'), lv: 0, g: '', show: 'all', q: url.searchParams.get('q') || '', open: url.searchParams.get('t') };
 const cache = {};
-const load = c => (cache[c] ||= fetch(`data/${c}.json?v=1`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete cache[c]; throw e; }));
+const load = c => (cache[c] ||= fetch(`data/${c}.json?v=2`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete cache[c]; throw e; }));
 
 /** 'yes', 'maybe' or 'no' for each of A, B and C, with the kinds found. */
 function check(t) {
@@ -80,7 +80,7 @@ function panel(d, t) {
 
   box.append(
     h('p', { class: 'story' }, t.story),
-    h('div', { class: 'tool-row' }, h('a', { class: 'btn small', href: `../../math${d.code}/#/t/${t.id}`, target: '_blank', rel: 'noopener' }, `Open the page on ${d.name}`), planBtn, h('span', { class: 'small' }, `${t.n} questions`)),
+    h('div', { class: 'tool-row' }, h('a', { class: 'btn small', href: `../../math${d.code}/#/t/${t.id}`, target: '_blank', rel: 'noopener' }, `Open the page on ${d.name}`), planBtn, d.code === 'sg' && h('a', { class: 'btn small ghost', href: `workflow.html?t=${t.id}` }, 'Assess its questions in the lesson workflow'), h('span', { class: 'small' }, `${t.n} questions`)),
     t.link && h('p', { class: 'small' }, h('b', {}, 'Syllabus note: '), t.link),
     h('h4', {}, 'Does it practise the three competencies?'), h('div', { class: 'verdicts' }, ['A', 'B', 'C'].map(verdict)),
     t.idea && h('h4', {}, 'One way to strengthen it'),

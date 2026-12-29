@@ -1,4 +1,5 @@
-// Writes teach/data/<country>.json, the topic lists that the topic finder (teach/finder.html) searches.
+// Writes teach/data/<country>.json, the topic lists that the topic finder and the lesson workflow search,
+// and teach/data/q/<country>-<level>.json, every question of those pages as plain text (for teach/workflow.html).
 // Usage: node tools/topics.mjs   with the 11 country repositories cloned beside this one (../mathsg, ../mathmy, ...)
 // Run it again after a country site adds, renames or retags a topic. It reads each site's own content files.
 import fs from 'fs';
@@ -14,6 +15,9 @@ export const COUNTRIES = {
   mm: ['Myanmar', 'MM Maths Thinkers', 'Grade'], ph: ['Philippines', 'PH Math Thinkers', 'Grade'], th: ['Thailand', 'TH Maths Thinkers', 'Prathom'],
   tl: ['Timor-Leste', 'TL Maths Thinkers', 'Grade'], vn: ['Vietnam', 'VN Maths Thinkers', 'Grade'],
 };
+// The lesson workflow picks from Singapore's pages only (Gi, 29 December 2026). The other countries' questions are
+// written too, because the optional "next door" activity of a lesson plan shows the same question in another country.
+const WITH_QUESTIONS = Object.keys(COUNTRIES);
 // Labels that depend on where the page is set, so a Singapore label is not carried to another country.
 const LOCAL = new Set(['home', 'culture', 'world']);
 // Words in a question that suggest a kind of thinking. A word search can be wrong, so the finder calls these "possible".
@@ -34,6 +38,38 @@ const text = s => String(s ?? '')
   .replace(/\[\[[fmr]:([^\]]+)\]\]/g, '$1').replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, '')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
   .replace(/\{[fm]?:?[\d,]*\}/g, '___').replace(/\s+/g, ' ').trim();
+// A question as plain text that a chatbot can read: a drawing becomes its description, a table becomes rows, a line break stays.
+const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+const plain = s => String(s ?? '')
+  .replace(/<svg[^>]*?aria-label="([^"]*)"[\s\S]*?<\/svg>/g, ' [Drawing: $1] ').replace(/<svg[\s\S]*?<\/svg>/g, ' [Drawing] ')
+  .replace(/<span class="frac"><span>(.*?)<\/span><span>(.*?)<\/span><\/span>/g, '$1/$2')
+  .replace(/\[\[[fmr]:([^\]]+)\]\]/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1')
+  .replace(/<sup>(\d+)<\/sup>/g, (_, d) => [...d].map(c => SUP[c]).join('')).replace(/<sup>(.*?)<\/sup>/g, '^$1')
+  .replace(/<\/(th|td)>\s*<(th|td)[^>]*>/g, ' | ').replace(/<\/(tr|li|p|summary|div)>|<br\s*\/?>|<(ul|table)[^>]*>/g, '\n').replace(/<li[^>]*>/g, '• ')
+  .replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim();
+const show = v => (Array.isArray(v) ? v.map(show).join(' or ') : plain(v));
+/** The answer of a question in words, so that a teacher and a chatbot both see what counts as right. */
+function answerOf(q) {
+  if (q.type === 'mcq') return [].concat(q.answer).map(i => plain(q.options?.[i])).join('; ');
+  if (q.type === 'compare') return (q.pairs || []).map(([a, b, sign]) => `${plain(a)} ${sign} ${plain(b)}`).join('; ');
+  if (q.type === 'proof') return '';
+  const b = q.blanks || [], val = i => (b[i] ? show(b[i].answer) : '?');
+  const filled = plain(q.template).replace(/\{m:(\d+),(\d+),(\d+)\}/g, (_, w, n, d) => `${val(w)} ${val(n)}/${val(d)}`).replace(/\{f:(\d+),(\d+)\}/g, (_, n, d) => `${val(n)}/${val(d)}`).replace(/\{(\d+)\}/g, (_, i) => val(i));
+  return filled || b.map((x, i) => val(i)).join(', ');
+}
+const gaps = t => plain(t).replace(/\{m:[\d,]+\}/g, '___ ___/___').replace(/\{f:[\d,]+\}/g, '___/___').replace(/\{\d+\}/g, '___');
+function question(q, i, label) {
+  const art = typeof q.art === 'function' ? q.art() : q.art;
+  const text = [plain(q.prompt), q.type === 'compare' && (q.pairs || []).map(([a, b]) => `${plain(a)} ___ ${plain(b)}`).join('\n'), q.type === 'blanks' && q.template && gaps(q.template)].filter(Boolean).join('\n');
+  return {
+    id: q.id, n: i + 1, lv: q.level || 1, type: q.type, text, ...(art && { art: plain(art).replace(/^\[Drawing: |\]$/g, '') }),
+    ...(q.options && { opts: q.options.map(plain) }), ans: answerOf(q), sol: [].concat(q.solution || []).map(plain),
+    ...(q.checklist && { list: q.checklist.map(plain) }), ...(label && { think: label }),
+  };
+}
+
 const cut = (s, n) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n - 1)).replace(/[,;:]$/, '') + ' …');
 const key = q => JSON.stringify([q.type, q.answer ?? null, (q.blanks || []).map(b => b.answer)]);
 const level = id => +(id.match(/^p(\d)/)?.[1] ?? 4);
@@ -50,10 +86,22 @@ async function site(code) {
 }
 
 const sg = await site('sg');
-fs.mkdirSync(OUT, { recursive: true });
+// Where each Singapore page sits in MOE's syllabuses, from the syllabus map of that site (mathsg/align.html).
+const MAP = await import(new URL('mathsg/js/content/align.js', ROOT));
+function syllabus(id) {
+  const out = [];
+  for (const { key, part } of MAP.PAGES[id]?.topics || []) {
+    const t = MAP.TOPICS[key]; if (!t) continue;
+    const [s, at] = t.in.P ? ['P', t.in.P] : Object.entries(t.in)[0];
+    const where = at.map(([lv, code]) => (s === 'P' ? `Primary ${lv}, ${code}` : `${lv ? 'Sec ' + lv + ', ' : ''}${code}`)).join('; ');
+    out.push([MAP.SYLLABUSES[s].tag, t.label, where, ...(part ? [1] : [])]);
+  }
+  return out;
+}
+fs.mkdirSync(new URL('q/', OUT), { recursive: true });
 for (const code of Object.keys(COUNTRIES)) {
   const { TOPICS, units } = code === 'sg' ? sg : await site(code);
-  const topics = [];
+  const topics = [], asked = {};
   for (const [id, t] of Object.entries(TOPICS)) {
     if (/^s\d/.test(id) || !units[id]) continue; // primary pages that the site lists
     const qs = t.practice || [], home = sg.TOPICS[id];
@@ -64,6 +112,7 @@ for (const code of Object.keys(COUNTRIES)) {
       const twin = same.get(q.id), match = twin && key(twin) === key(q);
       if (match) shared++;
       const label = q.think || (code !== 'sg' && match && twin.think && !LOCAL.has(twin.think) ? twin.think : null);
+      ((asked[level(id)] ??= {})[id] ??= []).push(question(q, i, label));
       if (label) { (tags[label] ??= []).push(i + 1); return; }
       const words = text(q.prompt) + ' ' + text(q.template);
       for (const [k, re] of Object.entries(SIGNS)) if (re.test(words) || (k === 'explain' && q.type === 'proof')) (signs[k] ??= []).push(i + 1);
@@ -77,12 +126,13 @@ for (const code of Object.keys(COUNTRIES)) {
       story: cut(text(t.explore?.setup || t.intro), 260), link: cut(adult, 220), n: qs.length,
       ...(Object.keys(tags).length && { tags }), ...(Object.keys(signs).length && { signs }),
       ask: pick.map(q => cut(text(q.prompt) + (q.options ? ' (' + q.options.map(text).join(' / ') + ')' : ''), 240)),
-      ...(idea && { idea }),
+      ...(idea && { idea }), ...(code === 'sg' && syllabus(id).length && { syl: syllabus(id) }),
     });
   }
   topics.sort((a, b) => a.lv - b.lv);
   const [country, name, year] = COUNTRIES[code];
   fs.writeFileSync(new URL(code + '.json', OUT), JSON.stringify({ code, country, name, year, made: new Date().toISOString().slice(0, 10), topics }) + '\n');
+  if (WITH_QUESTIONS.includes(code)) for (const [lv, pages] of Object.entries(asked)) fs.writeFileSync(new URL(`q/${code}-${lv}.json`, OUT), JSON.stringify(pages) + '\n');
   const n = k => topics.filter(t => t[k]).length;
   console.log(`${code}: ${topics.length} pages, ${n('tags')} with labels, ${n('signs')} with possible signs, ${n('idea')} with an idea`);
 }

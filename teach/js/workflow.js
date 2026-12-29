@@ -729,31 +729,30 @@ const SCREENS = [
         lane('me', `Optional activity: the same question in ${w.country}`, h('div', { class: 'twin-card' }, h('p', { class: 'small' }, h('a', { href: `../../math${w.c}/#/t/${T.t.id}`, target: '_blank', rel: 'noopener' }, `“${w.title}” on ${w.site}`)), h('p', { class: 'q-text' }, h('b', {}, `Question ${w.q.n}: `), w.q.text)),
           h('p', { class: 'small' }, 'This is the real page of that country\'s site, not something an AI wrote. The teacher can switch to any other ASEAN country, as often as they like.'))]; },
     decides: T => `a ${T.ls.min}-minute lesson for Primary ${T.ls.lv}, with the optional activity about ${T.ls.nd.twin.country} placed last.` },
-  { step: 'lesson', title: 'Gemini drafts the lesson plan, and the page checks it',
-    say: 'A lesson plan needs learning outcomes, activities that reach them, and assessments that confirm them. The page checks that every outcome has both.',
+  { step: 'lesson', main: true, title: 'The lesson plan: Gemini drafts it, and the page checks it',
+    say: 'This is the lesson plan for the teacher\'s own class. It has learning outcomes, activities that reach them, and assessments that confirm them. Under the plan, the page checks that every outcome has both.',
     draw: T => { const st = { targets: Object.keys(PARTS), acts: T.acts, lesson: { setup: T.ls } }, n = Object.keys(coverage(st)).length;
-      return [lane('ai', `Gemini's draft: “${T.L.title}”`, h('h4', {}, 'Learning outcomes'), outcomesView(T.L, null),
-        h('details', { class: 'peek' }, h('summary', {}, 'Read the whole lesson plan: activities, assessments and materials'), lessonView(T.L, null, T.acts))),
+      return [lane('ai', 'Gemini\'s draft of the lesson plan', lessonView(T.L, null, T.acts)),
         lane('me', 'Checks that the page ran', checksView(lessonChecks(T.L, T.ls, T.acts), T.L, T.L.activities, 'activity', true),
           h('p', { class: 'small' }, h('b', {}, `This lesson builds ${n} of the nine parts. `), 'The teacher can add more questions from the topic for the others.'), coverageView(st))]; },
     decides: () => 'approve the lesson plan, after checking that each outcome is something to see or hear from pupils in the lesson.' },
-  { step: 'cascade', title: 'Gemini adapts the lesson into a cascade plan',
+  { step: 'cascade', title: 'The cascade plan: Gemini adapts the lesson for the other classes',
     say: T => `The lesson plan was for the teacher's own class. The cascade plan is for teacher leaders and student leaders to take it to the rest of the pupils: here ${T.cs.size}, in sessions of ${T.cs.min} minutes, within ${T.cs.weeks} weeks.`,
-    draw: T => [lane('ai', `Gemini's draft: “${T.C.title}”`, h('h4', {}, 'What Gemini changed for these pupils and leaders'), table(['Change', 'Why'], T.C.adaptations.map(a => h('tr', {}, h('td', {}, a.change), h('td', {}, a.why)))),
-      h('h4', {}, 'Sessions'), bullets(T.C.sessions.map(x => `${x.id} · ${x.title} · ${x.minutes} minutes · led by ${x.led_by}`)),
-      h('details', { class: 'peek' }, h('summary', {}, 'Read the whole cascade plan: briefing for leaders, sessions, assessments and rollout'), cascadeView(T.C, null))),
+    draw: T => [lane('ai', 'Gemini\'s draft of the cascade plan', cascadeView(T.C, null)),
       lane('me', 'Checks that the page ran', checksView(cascadeChecks(T.C, T.cs), T.C, T.C.sessions, 'session', true))],
     decides: () => 'approve the cascade plan, after checking that a leader could run each session and that a teacher is in charge of every one.' },
   { step: 'pack', title: 'The final pack, and who did what',
     say: 'The pack puts both plans on one sheet to print and sign, with a dated record of every draft and every decision. Gemini drafted. The teacher judged every draft, and answers for the plan.',
-    draw: () => [whoTable()],
+    draw: () => [h('div', { class: 'tool-row' }, h('button', { class: 'btn small ghost', type: 'button', onclick: () => jump('lesson') }, 'See the lesson plan again'), h('button', { class: 'btn small ghost', type: 'button', onclick: () => jump('cascade') }, 'See the cascade plan again')), whoTable()],
     decides: () => 'sign the pack, share it with the head of department, and teach the lesson.' },
 ];
+/** A tap on one of the six steps opens that step's screen: for the lesson plan, the screen with the plan on it. */
+const jump = k => { TOUR.i = Math.max(SCREENS.findIndex(s => s.step === k && s.main), SCREENS.findIndex(s => s.step === k)); renderTour(true); };
 function renderTour(top, focus) {
   const T = TOUR, sc = SCREENS[T.i], steps = $('steps'), stage = $('stage'), at = STEPS.findIndex(s => s[0] === sc.step), last = T.i === SCREENS.length - 1, text = x => (typeof x === 'function' ? x(T) : x);
   const go = (i, from) => { T.i = i; renderTour(true, from); };
   steps.innerHTML = '';
-  steps.append(...STEPS.map(([k, name], n) => h('li', {}, h('button', { type: 'button', 'aria-current': n === at ? 'step' : null, class: n < at ? 'done' : '', onclick: () => go(SCREENS.findIndex(s => s.step === k)) },
+  steps.append(...STEPS.map(([k, name], n) => h('li', {}, h('button', { type: 'button', 'aria-current': n === at ? 'step' : null, class: n < at ? 'done' : '', onclick: () => jump(k) },
     h('span', { class: 'n' }, n < at ? '✓' : String(n + 1)), h('span', {}, name, k === 'enable' ? h('small', {}, 'if it is not yet') : null)))));
   stage.innerHTML = '';
   add(stage, h('header', { class: 'stage-head' }, h('p', { class: 'eyebrow dark' }, `Worked example · screen ${T.i + 1} of ${SCREENS.length} · step ${at + 1}, ${STEPS[at][1]}`), h('h2', {}, sc.title), h('p', { class: 'lead' }, text(sc.say))),

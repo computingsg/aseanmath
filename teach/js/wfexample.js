@@ -1,10 +1,11 @@
 // The worked example of the lesson workflow: one Singapore question taken through every step, with replies that were
-// written in advance in the shape that Gemini is asked for. They let a teacher try the page before opening Gemini.
-// The first draft of the task has a slip in its working on purpose, so that the teacher sends it back once.
+// written in advance in the shape that Gemini is asked for. The page shows it as a tour to read, with Next and Previous.
+// The first draft of the task has a slip in its working on purpose, so that the teacher in the example sends it back once.
 // If the question changes on the site (mathsg, page t09, question c), check the numbers here again.
 export const EXAMPLE = {
   topic: 't09', question: 'c',
   targets: ['communication', 'critical'],
+  mine: { critical: 'p' }, // the teacher's own judgement of the nine parts: "partly" here, and "no" for the rest
   feedback: '6 + 8 + 12 is 26, not 24. Correct the total and the saving, and check both totals a second way.',
   lessonSetup: { lv: 4, cls: '4 Example', min: 40, know: 'They can add durations. Many add up the three copying times and stop there.', ai: 'screen', aiGoal: true, nd: { on: true, c: 'tl', pos: 'last', act: 0, twin: null } },
   cascadeSetup: { who: 'both', levels: [4], size: '6 classes, about 230 pupils', profile: 'Mixed readiness. In each class a few pupils read below their level.', min: 30, where: 'maths periods', weeks: 4, ai: 'none' },

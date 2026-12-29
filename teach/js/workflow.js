@@ -2,11 +2,12 @@
 // competencies, make it 21CC-enabled if it is not, build a lesson plan on the approved activities, then a cascade plan.
 // Gemini drafts at each step and the teacher judges: approve, send back with feedback, or reject. The page keeps a record
 // of who did what. Gemini is used by copy and paste: the teacher copies a prompt, and pastes the reply back for the page to read.
+// The worked example is a separate tour of ten screens to read, near the end of this file.
 import { GROUPS, KINDS, PARTS, PART_OF, COUNTRIES } from './kinds.js?v=2';
 import { h, copy } from './widgets.js';
 import { get, set } from './store.js';
 import { DIFFICULTY, LEADERS, matchPrompt, assessPrompt, ideasPrompt, taskPrompt, lessonPrompt, cascadePrompt, revisePrompt, urlOf } from './wfprompts.js?v=1';
-import { EXAMPLE } from './wfexample.js?v=1';
+import { EXAMPLE } from './wfexample.js?v=2';
 
 const $ = id => document.getElementById(id);
 const SG = { code: 'sg', country: 'Singapore', name: 'SG Maths Thinkers', year: 'Primary' };
@@ -24,10 +25,11 @@ const WHO = {
 
 const now = () => new Date().toISOString();
 const day = iso => new Date(iso).toLocaleString('en-SG', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const blank = () => ({ v: 1, step: 'pick', who: '', targets: Object.keys(PARTS), match: null, pick: null, acts: [], lesson: null, cascade: null, log: [], example: false });
+const blank = () => ({ v: 1, step: 'pick', who: '', targets: Object.keys(PARTS), match: null, pick: null, acts: [], lesson: null, cascade: null, log: [] });
 const product = () => ({ drafts: [], pending: null });
 const cur = p => p.drafts[p.drafts.length - 1];
 let S = { ...blank(), ...get('wf', {}) };
+if (S.example) S = blank(); // a plan left over from the earlier worked example, which filled in the teacher's own plan
 if (!Array.isArray(S.targets)) S.targets = Object.keys(PARTS);
 let saveSoon;
 const save = () => { clearTimeout(saveSoon); set('wf', S); };
@@ -110,14 +112,14 @@ const READ = {
 
 /* ---------- pieces that every step uses ---------- */
 const lane = (who, title, ...kids) => h('section', { class: 'lane ' + who },
-  h('p', { class: 'lane-who' }, who === 'ai' ? 'Gemini drafts' : 'You judge and decide'), title && h('h3', {}, title), ...kids);
+  h('p', { class: 'lane-who' }, who === 'ai' ? 'Gemini drafts' : TOUR ? 'The teacher judges and decides' : 'You judge and decide'), title && h('h3', {}, title), ...kids);
 
 /** Copy a prompt, paste the reply back. `read` turns the reply into the page's own shape, or throws a message for the teacher. */
-function aiBox({ prompt, draftNo = 1, example, exampleNote, read, done }) {
+function aiBox({ prompt, draftNo = 1, read, done }) {
   const out = h('p', { class: 'say', hidden: true, role: 'alert' });
   const box = h('textarea', { rows: 5, 'aria-label': 'Gemini\'s reply', placeholder: 'Paste Gemini\'s whole reply here' });
-  const go = (text, canned) => {
-    try { const raw = readJSON(text); done(read(raw), arr(raw.changes).map(str).filter(Boolean), canned); } catch (e) { tell(out, 'no', e.message); }
+  const go = text => {
+    try { const raw = readJSON(text); done(read(raw), arr(raw.changes).map(str).filter(Boolean)); } catch (e) { tell(out, 'no', e.message); }
   };
   return h('div', { class: 'aibox' },
     h('ol', { class: 'ai-steps' },
@@ -126,9 +128,7 @@ function aiBox({ prompt, draftNo = 1, example, exampleNote, read, done }) {
           h('a', { href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Open Gemini in a new tab')),
         h('details', { class: 'peek' }, h('summary', {}, 'Read the prompt'), h('pre', { class: 'prompt', tabindex: '0' }, prompt))),
       h('li', {}, h('b', {}, 'Paste Gemini\'s reply here.'), ' Use the copy button under its answer. The reply is in a format for this page, which lays it out for you to judge.', box,
-        h('div', { class: 'tool-row' }, h('button', { class: 'btn small', type: 'button', onclick: () => go(box.value) }, 'Read the reply'),
-          example && h('button', { class: 'btn small ghost', type: 'button', onclick: () => go(JSON.stringify(example), true) }, 'Use the example reply')),
-        example ? h('p', { class: 'small' }, 'The example reply was written in advance for this question. It is not a live answer from Gemini.') : exampleNote && h('p', { class: 'small' }, exampleNote))),
+        h('div', { class: 'tool-row' }, h('button', { class: 'btn small', type: 'button', onclick: () => go(box.value) }, 'Read the reply')))),
     out);
 }
 
@@ -162,7 +162,7 @@ const ed = (obj, key, draft, tag = 'span') => (!draft ? h(tag, {}, String(obj[ke
 const edList = (list, draft, tag = 'ul') => h(tag, {}, list.map((_, i) => ed(list, i, draft, 'li')));
 const cells = (row, keys, draft) => keys.map(k => ed(row, k, draft, 'td'));
 const table = (heads, rows) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map(x => h('th', {}, x)))), h('tbody', {}, rows)));
-const draftHead = (p, what) => h('p', { class: 'draft-head' }, h('b', {}, `Draft ${p.drafts.length} of ${what}`), ` · written by Gemini, ${day(cur(p).at)}`, cur(p).edited ? ' · edited by you' : '', cur(p).canned ? ' · example reply' : '');
+const draftHead = (p, what) => h('p', { class: 'draft-head' }, h('b', {}, `Draft ${p.drafts.length} of ${what}`), ` · written by Gemini, ${day(cur(p).at)}`, cur(p).edited ? ' · edited by you' : '');
 const changesNote = p => cur(p).changes?.length ? h('div', { class: 'changes' }, h('b', {}, 'What Gemini says it changed'), h('ul', {}, cur(p).changes.map(c => h('li', {}, c)))) : null;
 
 function questionCard(t, q, full) {
@@ -188,18 +188,18 @@ const strands = t => { const s = (t.syl || []).filter(x => x[0] === 'Pri').map(x
 const actKey = (t, q) => `${t.id}:${q.id}`;
 const newPick = (t, q, hint) => ({ t: { id: t.id, title: t.title, unit: t.unit, lv: t.lv, link: t.link, syl: t.syl }, q, hint: hint || null, mine: {}, before: null, ai: null, asked: false, decided: null, en: null });
 /** part → what builds it in the plan so far: the approved activities, and the optional "next door" activity. */
-function coverage() {
-  const got = {}, n = S.lesson?.setup.nd;
-  S.acts.forEach((a, i) => a.parts.forEach(k => (got[k] ||= []).push('Q' + (i + 1))));
+function coverage(plan = S) {
+  const got = {}, n = plan.lesson?.setup.nd;
+  plan.acts.forEach((a, i) => a.parts.forEach(k => (got[k] ||= []).push('Q' + (i + 1))));
   if (n?.on && n.twin && !n.twin.none) (got.global ||= []).push('next door');
   return got;
 }
 const uncovered = () => { const got = coverage(); return S.targets.filter(k => !got[k]); };
 /** The nine parts as a grid: which ones the lesson aims at, and which the approved activities build so far. */
-function coverageView() {
-  const got = coverage();
+function coverageView(plan = S) {
+  const got = coverage(plan);
   return h('div', { class: 'cover9', role: 'group', 'aria-label': 'The nine parts and what builds them so far' }, Object.entries(PARTS).map(([k, v]) => {
-    const want = S.targets.includes(k), state = got[k] ? 'got' : want ? 'want' : 'off';
+    const want = plan.targets.includes(k), state = got[k] ? 'got' : want ? 'want' : 'off';
     return h('div', { class: `c9 ${v[0]} ${state}` }, h('b', {}, v[1]), h('span', {}, got[k] ? `✓ ${got[k].join(', ')}` : want ? 'not yet' : 'not aimed at'));
   }));
 }
@@ -265,7 +265,7 @@ function topicPanel(t, redraw) {
   loadQuestions(t.lv).then(pages => {
     const qs = pages[t.id] || [], partOf = q => (q.think && S.targets.includes(PART_OF[q.think]) ? PART_OF[q.think] : null), got = coverage();
     const has = qs.filter(partOf), notYet = qs.filter(q => !partOf(q)), here = [...new Set(has.map(partOf))], missing = S.targets.filter(k => !here.includes(k) && !got[k]);
-    const match = S.match?.id === t.id ? S.match : null, ex = S.example && t.id === EXAMPLE.topic;
+    const match = S.match?.id === t.id ? S.match : null;
     const card = q => {
       const inPlan = S.acts.some(a => a.key === actKey(t, q)), busy = S.pick && (S.pick.asked || S.pick.en) && actKey(S.pick.t, S.pick.q) !== actKey(t, q), hints = (match?.matches || []).filter(m => m.n === q.n);
       let armed = false;
@@ -275,8 +275,7 @@ function topicPanel(t, redraw) {
         S.step = 'assess'; save(); render(true);
       } }, partOf(q) ? 'Assess it, then keep or strengthen it' : 'Assess it, then enable it');
       return h('div', { class: 'qrow' }, h('div', {}, questionCard(t, q, false),
-        hints.map(m => h('p', { class: 'ai-view' }, h('b', {}, `Gemini suggests it for ${PARTS[m.part][1].toLowerCase()}: `), m.how, m.why && h('span', { class: 'small block' }, m.why))),
-        ex && q.id === EXAMPLE.question && h('p', { class: 'small' }, h('b', {}, 'The worked example goes on with this question.'))), inPlan ? h('p', { class: 'in-plan' }, '✓ In your lesson plan') : go);
+        hints.map(m => h('p', { class: 'ai-view' }, h('b', {}, `Gemini suggests it for ${PARTS[m.part][1].toLowerCase()}: `), m.how, m.why && h('span', { class: 'small block' }, m.why)))), inPlan ? h('p', { class: 'in-plan' }, '✓ In your lesson plan') : go);
     };
     list.innerHTML = '';
     if (!qs.length) return list.append(h('p', { class: 'small' }, 'This page has no practice questions.'));
@@ -288,7 +287,7 @@ function topicPanel(t, redraw) {
         missing.length && notYet.length ? lane('ai', 'Which question suits which missing part?', match
           ? h('p', {}, `Gemini matched ${match.matches.length} of the missing parts to questions, shown on the questions below. `, match.no_match.length ? ['It found no natural match for: ', match.no_match.map(m => `${PARTS[m.part][1].toLowerCase()} (${m.why})`).join('; '), ' '] : null,
             h('button', { class: 'linkish', type: 'button', onclick: () => { S.match = null; save(); redraw(); } }, 'Ask again'))
-          : h('details', { class: 'peek' }, h('summary', {}, 'Ask Gemini to match them (optional)'), aiBox({ prompt: matchPrompt(SG, t, qs, S.targets, missing), example: ex && S.targets.length === 9 && !S.acts.length && EXAMPLE.match, exampleNote: ex && 'The example reply is for all nine parts and an empty plan. Otherwise, paste a real reply from Gemini.', read: o => READ.match(o, qs, missing),
+          : h('details', { class: 'peek' }, h('summary', {}, 'Ask Gemini to match them (optional)'), aiBox({ prompt: matchPrompt(SG, t, qs, S.targets, missing), read: o => READ.match(o, qs, missing),
             done: data => { S.match = { id: t.id, ...data }; note('ai', 'pick', `Gemini matched the missing parts to the questions of “${t.title}”.`); save(); redraw(); } }))) : null,
         notYet.map(card)));
   }).catch(() => { list.innerHTML = ''; list.append(h('p', { class: 'say no' }, 'The questions did not load. Check the connection and open the topic again.')); });
@@ -309,7 +308,7 @@ function nineGrid(p, redraw) {
 }
 
 function stepAssess(stage) {
-  const p = S.pick, ex = S.example && p.t.id === EXAMPLE.topic && p.q.id === EXAMPLE.question;
+  const p = S.pick;
   const grid = h('div'), decide = h('div');
   const draw = () => {
     grid.innerHTML = ''; grid.append(nineGrid(p, draw));
@@ -322,7 +321,7 @@ function stepAssess(stage) {
     }
     const agree = p.ai && Object.keys(PARTS).filter(k => p.ai.parts[k].verdict === p.mine[k]).length;
     const record = () => { p.decided = yes.length ? 'yes' : 'no'; note('me', 'assess', `You judged question ${p.q.n} of “${p.t.title}”: ${yes.length ? `it builds ${names(yes)}` : 'it builds none of the nine parts as it is'}${partly.length ? `; partly ${names(partly)}` : ''}. ${p.ai ? `Gemini agreed on ${agree} of 9 parts.` : 'You decided without Gemini\'s opinion.'}`); };
-    const toEnable = () => { record(); p.en = { targets: (ex ? [...EXAMPLE.targets] : p.hint ? [p.hint.part] : p.ai?.easiest_to_add.length ? p.ai.easiest_to_add.slice(0, 2) : [uncovered()[0] || partly[0] || 'communication']).filter(k => p.mine[k] !== 'y'), note: p.hint && !ex ? `Start from this suggestion: ${p.hint.how}` : '', ideas: product(), idea: null, task: product() }; S.step = 'enable'; save(); render(true); };
+    const toEnable = () => { record(); p.en = { targets: (p.hint ? [p.hint.part] : p.ai?.easiest_to_add.length ? p.ai.easiest_to_add.slice(0, 2) : [uncovered()[0] || partly[0] || 'communication']).filter(k => p.mine[k] !== 'y'), note: p.hint ? `Start from this suggestion: ${p.hint.how}` : '', ideas: product(), idea: null, task: product() }; S.step = 'enable'; save(); render(true); };
     decide.append(
       p.ai ? h('p', {}, `You and Gemini agree on ${agree} of 9 parts. Where you differ, your judgement stands.`) : h('p', { class: 'small' }, 'You have not read Gemini\'s opinion. You may still decide, and the record will say that you decided without it.'),
       yes.length
@@ -338,7 +337,7 @@ function stepAssess(stage) {
     lane('me', '1 · Your judgement first', h('p', {}, 'For each part, ask: does the pupil ', h('b', {}, 'have to'), ' use it to answer? “Partly” means it is there, but a pupil can answer without it. A festival, a place or a name in the background does not count.'), grid),
     lane('ai', '2 · Gemini\'s second opinion', p.ai
       ? h('p', {}, `Gemini's verdicts are now beside yours in the grid above. ${p.ai.cannot_tell ? `It could not tell: ${p.ai.cannot_tell}` : ''}`, p.ai.easiest_to_add.length ? ['Easiest to add, in its view: ', partTags(p.ai.easiest_to_add)] : null)
-      : aiBox({ prompt: assessPrompt(SG, p.t, p.q), example: ex && EXAMPLE.assess, read: READ.assess, done: data => { p.before = { ...p.mine }; p.ai = data; p.asked = true; note('ai', 'assess', `Gemini gave its opinion on question ${p.q.n} of “${p.t.title}”.`); save(); render(); } })),
+      : aiBox({ prompt: assessPrompt(SG, p.t, p.q), read: READ.assess, done: data => { p.before = { ...p.mine }; p.ai = data; p.asked = true; note('ai', 'assess', `Gemini gave its opinion on question ${p.q.n} of “${p.t.title}”.`); save(); render(); } })),
     lane('me', '3 · Decide', decide));
   draw();
 }
@@ -352,7 +351,7 @@ function addActivity(p, how, parts, task) {
 
 /* ---------- step 3: make the question 21CC-enabled ---------- */
 function stepEnable(stage) {
-  const p = S.pick, en = p.en, ex = S.example && p.t.id === EXAMPLE.topic && p.q.id === EXAMPLE.question;
+  const p = S.pick, en = p.en;
   const ctx = () => ({ final: p.mine, targets: en.targets, note: en.note, idea: en.idea });
   stage.append(questionCard(p.t, p.q, true));
 
@@ -372,9 +371,8 @@ function stepEnable(stage) {
   const ideasBrief = () => ideasPrompt(SG, p.t, p.q, ctx());
   if (!en.ideas.drafts.length || en.ideas.pending) {
     const live = h('div');
-    const draw = () => { live.innerHTML = ''; live.append(!en.targets.length ? h('p', { class: 'say tip' }, 'Choose at least one part in step 1 first.') : aiBox({ prompt: en.ideas.pending ? revisePrompt(ideasBrief(), cur(en.ideas).data, en.ideas.pending.feedback) : ideasBrief(), draftNo: en.ideas.drafts.length + 1,
-      example: ex && !en.ideas.drafts.length && EXAMPLE.ideas, exampleNote: ex && 'The example has one set of ideas. For another set, paste a real reply from Gemini.', read: READ.ideas,
-      done: (data, changes, canned) => { en.ideas.drafts.push({ data, at: now(), changes, canned }); en.ideas.pending = null; note('ai', 'enable', `Gemini brainstormed ${data.ideas.length} ideas (set ${en.ideas.drafts.length}).`); save(); render(); } })); };
+    const draw = () => { live.innerHTML = ''; live.append(!en.targets.length ? h('p', { class: 'say tip' }, 'Choose at least one part in step 1 first.') : aiBox({ prompt: en.ideas.pending ? revisePrompt(ideasBrief(), cur(en.ideas).data, en.ideas.pending.feedback) : ideasBrief(), draftNo: en.ideas.drafts.length + 1, read: READ.ideas,
+      done: (data, changes) => { en.ideas.drafts.push({ data, at: now(), changes }); en.ideas.pending = null; note('ai', 'enable', `Gemini brainstormed ${data.ideas.length} ideas (set ${en.ideas.drafts.length}).`); save(); render(); } })); };
     chips.addEventListener('click', draw); about.addEventListener('input', draw); draw();
     return stage.append(lane('ai', '2 · Brainstorm with Gemini', h('p', {}, `Gemini suggests three ways to make pupils use the target. It does not write the task yet.`), live));
   }
@@ -401,12 +399,11 @@ function stepEnable(stage) {
     !en.task.drafts.length && h('button', { class: 'btn small ghost', type: 'button', onclick: () => { en.idea = null; save(); render(); } }, 'Choose a different idea')));
 
   // 4 and 5 · Gemini writes the task, the teacher judges it
-  const taskBrief = () => taskPrompt(SG, p.t, p.q, ctx()), usesExample = ex && en.idea.n === 0;
+  const taskBrief = () => taskPrompt(SG, p.t, p.q, ctx());
   if (!en.task.drafts.length || en.task.pending) {
     return stage.append(lane('ai', '4 · Gemini writes the task', en.task.pending && h('p', {}, h('b', {}, 'Your feedback: '), en.task.pending.feedback),
-      aiBox({ prompt: en.task.pending ? revisePrompt(taskBrief(), cur(en.task).data, en.task.pending.feedback) : taskBrief(), draftNo: en.task.drafts.length + 1,
-        example: usesExample && EXAMPLE.task[en.task.drafts.length], exampleNote: ex && (usesExample ? 'The example stops at draft 2. For another draft, paste a real reply from Gemini.' : 'The example goes on with idea 1. For this idea, paste a real reply from Gemini.'), read: READ.task,
-        done: (data, changes, canned) => { en.task.drafts.push({ data, at: now(), changes, canned }); en.task.pending = null; note('ai', 'enable', `Gemini wrote draft ${en.task.drafts.length} of the task “${data.task.title}”.`); save(); render(); } })));
+      aiBox({ prompt: en.task.pending ? revisePrompt(taskBrief(), cur(en.task).data, en.task.pending.feedback) : taskBrief(), draftNo: en.task.drafts.length + 1, read: READ.task,
+        done: (data, changes) => { en.task.drafts.push({ data, at: now(), changes }); en.task.pending = null; note('ai', 'enable', `Gemini wrote draft ${en.task.drafts.length} of the task “${data.task.title}”.`); save(); render(); } })));
   }
   const d = cur(en.task), t = d.data.task;
   stage.append(lane('ai', '4 · Gemini\'s draft of the task', draftHead(en.task, 'the task'), changesNote(en.task),
@@ -417,7 +414,7 @@ function stepEnable(stage) {
       t.good_answer_has.length ? h('h5', {}, 'A good answer has') : null, t.good_answer_has.length ? edList(t.good_answer_has, d) : null,
       h('h5', {}, 'Why the part is needed'), ed(t, 'needed_because', d, 'p'), h('h5', {}, 'Listen for'), ed(t, 'listen_for', d, 'p'), h('h5', {}, 'Follow-up question'), ed(t, 'follow_up', d, 'p'),
       t.unsure && h('p', { class: 'unsure' }, h('b', {}, 'Gemini is not sure about: '), t.unsure))));
-  stage.append(lane('me', '5 · Judge the draft', ex && d.canned && en.task.drafts.length === 1 && h('p', { class: 'note-box' }, 'This example draft has a slip in its working, on purpose. Work the totals out yourself. Then send the draft back with feedback such as: ', h('i', {}, EXAMPLE.feedback)),
+  stage.append(lane('me', '5 · Judge the draft',
     judgeBox({ approveText: 'Approve it and add it to the lesson plan',
       checks: ['I worked out the answer myself, and it matches.', `A pupil cannot answer it without ${names(t.parts.length ? t.parts : en.targets)}.`, `The words, the numbers and the method suit Primary ${p.t.lv}.`, 'The local details are true, and nothing in it names or describes a real pupil.'],
       onApprove: () => { if (d.edited) note('me', 'enable', 'You edited Gemini\'s draft of the task before approving it.'); addActivity(p, 'enabled', t.parts.length ? t.parts : en.targets, t); },
@@ -463,9 +460,9 @@ const cascadeChecks = (C, s) => {
     ...(s.ai === 'none' ? [[!ai.length, false, ai.length ? `${ai.join(', ')} uses an AI tool, but you chose sessions without AI.` : 'No session uses an AI tool, as you chose.']] : []),
   ]);
 };
-const checksView = (checks, plan, units, word) => h('div', { class: 'checks' },
-  h('ul', {}, checks.map(([ok, hard, text]) => h('li', { class: ok ? 'ok' : hard ? 'bad' : 'warn' }, h('b', {}, ok ? '✓ ' : hard ? '✗ ' : '! '), text, !ok && hard ? ' This must be put right before you can approve.' : ''))),
-  table(['Learning outcome', word, 'Assessment'], plan.outcomes.map(o => {
+const checksView = (checks, plan, units, word, short) => h('div', { class: 'checks' },
+  short && checks.every(c => c[0]) ? h('p', { class: 'ok' }, h('b', {}, `✓ All ${checks.length} checks pass. `), 'Every learning outcome has a way to reach it and a way to confirm it:') : h('ul', {}, checks.map(([ok, hard, text]) => h('li', { class: ok ? 'ok' : hard ? 'bad' : 'warn' }, h('b', {}, ok ? '✓ ' : hard ? '✗ ' : '! '), text, !ok && hard ? ' This must be put right before you can approve.' : ''))),
+  table(['Learning outcome', word[0].toUpperCase() + word.slice(1), 'Assessment'], plan.outcomes.map(o => {
     const u = units.filter(x => x.outcomes.includes(o.id)).map(x => x.id), a = plan.assessments.filter(x => ids(x.outcome).includes(o.id)).map(x => x.id);
     return h('tr', {}, h('th', {}, o.id), h('td', { class: u.length ? '' : 'gap' }, u.join(', ') || '✗ none'), h('td', { class: a.length ? '' : 'gap' }, a.join(', ') || '✗ none'));
   })));
@@ -526,8 +523,8 @@ function planStep(stage, o) {
     if (stop) return live.append(lane('ai', `2 · Gemini drafts the ${o.what}`, h('p', {}, stop)));
     if (!P.drafts.length || P.pending) {
       return live.append(lane('ai', `2 · Gemini drafts the ${o.what}`, P.pending && h('p', {}, h('b', {}, 'Your feedback: '), P.pending.feedback),
-        aiBox({ prompt: P.pending ? revisePrompt(o.brief(), { [o.key]: cur(P).data }, P.pending.feedback) : o.brief(), draftNo: P.drafts.length + 1, example: !P.drafts.length && o.example, exampleNote: S.example && (!P.drafts.length && o.exampleNote || 'The example has one draft. For another draft, paste a real reply from Gemini.'), read: READ[o.key],
-          done: (data, changes, canned) => { P.drafts.push({ data: data[o.key], at: now(), changes, canned }); P.pending = null; o.onDraft?.(); note('ai', o.step, `Gemini wrote draft ${P.drafts.length} of the ${o.what}.`); save(); render(); } })));
+        aiBox({ prompt: P.pending ? revisePrompt(o.brief(), { [o.key]: cur(P).data }, P.pending.feedback) : o.brief(), draftNo: P.drafts.length + 1, read: READ[o.key],
+          done: (data, changes) => { P.drafts.push({ data: data[o.key], at: now(), changes }); P.pending = null; o.onDraft?.(); note('ai', o.step, `Gemini wrote draft ${P.drafts.length} of the ${o.what}.`); save(); render(); } })));
     }
     const d = cur(P), checks = o.checks(d.data), failed = checks.filter(c => !c[0]);
     const judge = judgeBox({ approveText: `Approve the ${o.what}`, checks: o.humanChecks, blockers: checks.filter(c => !c[0] && c[1]).map(c => c[2]),
@@ -588,7 +585,7 @@ const ndKey = n => (n.on && n.twin && !n.twin.none ? `${n.c}:${n.pos}:${n.act}` 
 
 function stepLesson(stage) {
   const lv = S.acts[0].lv;
-  S.lesson ||= { ...product(), status: null, setup: S.example ? { ...EXAMPLE.lessonSetup, nd: { ...EXAMPLE.lessonSetup.nd } } : { lv, cls: '', min: 40, know: '', ai: lv <= 3 ? 'none' : 'screen', aiGoal: true, nd: { on: false, c: 'my', pos: 'last', act: 0, twin: null } } };
+  S.lesson ||= { ...product(), status: null, setup: { lv, cls: '', min: 40, know: '', ai: lv <= 3 ? 'none' : 'screen', aiGoal: true, nd: { on: false, c: 'my', pos: 'last', act: 0, twin: null } } };
   const P = S.lesson, s = P.setup, key = S.acts.map(a => a.key + a.at).join();
   s.nd ||= { on: false, c: 'my', pos: 'last', act: 0, twin: null };
   if (s.nd.act >= S.acts.length) { s.nd.act = 0; s.nd.twin = null; }
@@ -607,8 +604,7 @@ function stepLesson(stage) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.aiGoal, onchange: e => { s.aiGoal = e.target.checked; save(); redraw(); } }), h('span', {}, 'Include one learning outcome about AI, towards the AI Ready ASEAN outcomes')),
       nextDoor(s, () => render())),
     ready: () => (s.min < 15 ? 'Give the length of the lesson in minutes first.' : s.nd.on && !nd() ? 'Choose a country that has this page for the “next door” activity, or untick the activity.' : ''),
-    brief: () => lessonPrompt(SG, S.acts, { ...s, nd: nd() ? s.nd : null }), example: S.example && ndKey(s.nd) === ndKey({ ...EXAMPLE.lessonSetup.nd, twin: {} }) && EXAMPLE.lesson, onDraft: () => { P.actsKey = key; P.ndKey = ndKey(s.nd); },
-    exampleNote: 'The example reply is for a “next door” activity about Timor-Leste, placed last. Set that again to use it, or paste a real reply from Gemini.',
+    brief: () => lessonPrompt(SG, S.acts, { ...s, nd: nd() ? s.nd : null }), onDraft: () => { P.actsKey = key; P.ndKey = ndKey(s.nd); },
     stale: () => (P.actsKey && P.actsKey !== key ? 'The approved activities changed after this draft was written. Send it back with feedback, or reject it and start again.'
       : (P.ndKey ?? '') !== ndKey(s.nd) ? `The “next door” activity ${ndKey(s.nd) ? `is now about ${s.nd.twin.country}, placed ${s.nd.pos}` : 'was taken out'}, and this draft was written before that.` : ''),
     staleFix: () => (P.actsKey && P.actsKey !== key || (P.ndKey ?? '') === ndKey(s.nd) ? '' : ndKey(s.nd) ? `Change the optional “next door” activity, with its outcome and its assessment. It is now about ${s.nd.twin.country}, as described in the brief above, and it is placed ${s.nd.pos}. If the draft has no such activity, add it.` : 'Take out the optional “next door” activity, with its outcome and its assessment.'),
@@ -619,7 +615,7 @@ function stepLesson(stage) {
 
 function stepCascade(stage) {
   const L = cur(S.lesson).data, lv = S.lesson.setup.lv;
-  S.cascade ||= { ...product(), status: null, setup: S.example ? { ...EXAMPLE.cascadeSetup, levels: [...EXAMPLE.cascadeSetup.levels] } : { who: 'teachers', levels: [lv], size: '', profile: '', min: 30, where: 'maths periods', weeks: 4, ai: lv <= 3 ? 'none' : 'screen' } };
+  S.cascade ||= { ...product(), status: null, setup: { who: 'teachers', levels: [lv], size: '', profile: '', min: 30, where: 'maths periods', weeks: 4, ai: lv <= 3 ? 'none' : 'screen' } };
   const P = S.cascade, s = P.setup;
   planStep(stage, { plan: P, key: 'cascade', step: 'cascade', what: 'cascade plan', unitWord: 'session', next: 'pack', nextText: 'Go on to the final pack',
     approvedNote: 'The final pack puts both plans and the record of who did what on one sheet.',
@@ -635,7 +631,7 @@ function stepCascade(stage) {
       field('What these pupils are like (no names)', input(s, 'profile', { rows: 2, placeholder: 'For example: mixed readiness, a few read below level, some classes have had no lesson on queues.' }, redraw)),
       field('AI in the sessions', input(s, 'ai', { options: AI_CHOICE }, redraw)), h('p', { class: 'small' }, 'Student leaders never operate an AI tool. The prompt tells Gemini so.')),
     ready: () => (!s.levels.length ? 'Choose at least one level that the plan must reach.' : s.min >= 10 ? '' : 'Give the length of a session in minutes first.'),
-    brief: () => cascadePrompt(SG, L, s), example: S.example && EXAMPLE.cascade, onDraft: () => { P.stale = false; },
+    brief: () => cascadePrompt(SG, L, s), onDraft: () => { P.stale = false; },
     stale: () => (P.stale ? 'The lesson plan was reopened after this draft was written. Send the draft back with feedback, or reject it and start again.' : ''),
     view: d => cascadeView(cur(P).data, d), units: C => C.sessions, checks: C => cascadeChecks(C, s),
     humanChecks: ['The plan fits the pupils that I described, and it is not a copy of my lesson.', 'A leader could run each session after the briefing, and I know who is ready to lead.', 'Each assessment is light enough for a leader to run, and someone keeps the evidence.', 'A teacher is in charge of every session. The safeguards and the use of AI follow MOE\'s and my school\'s rules.', 'My head of department or level head knows about the plan.'] });
@@ -685,12 +681,117 @@ function stepPack(stage) {
       h('div', { class: 'sign' }, h('p', {}, `Teacher: ${S.lesson.by}`, h('span', {}, 'Signature and date')), h('p', {}, 'Head of department or level head', h('span', {}, 'Signature and date')))));
 }
 
+/* ---------- the worked example: ten screens to read, with Next and Previous ---------- */
+// Every choice in it is already made, so there is nothing to paste, tick or type. It is drawn from wfexample.js and
+// from the real pages of the two countries, and it never touches the teacher's own plan.
+let TOUR = null;
+const decides = text => h('p', { class: 'tour-choice' }, h('b', {}, 'The teacher decides: '), text);
+const brief = text => { const one = text.split('\n')[0]; return one.length > 120 ? one.slice(0, 120).replace(/\s+\S*$/, '') + ' …' : one; };
+const bullets = (items, tag = 'ul') => h(tag, {}, items.map(x => h('li', {}, x)));
+const SCREENS = [
+  { step: 'pick', title: 'Choose what the lesson should develop, and the topic',
+    say: 'A lesson can aim at all nine parts of the emerging 21st century competencies. The teacher keeps all nine, and picks this week\'s topic from Singapore\'s primary topics.',
+    draw: T => [lane('me', 'The nine parts, three for each competency', Object.entries(GROUPS).map(([g, group]) => h('p', {}, h('b', {}, group[0] + ' '), partTags(Object.keys(PARTS).filter(k => PARTS[k][0] === g))))),
+      lane('me', 'The topic', h('p', {}, h('b', {}, `Primary ${T.t.lv} · ${T.t.title}`), h('span', { class: 'small block' }, `${T.t.unit} · ${strands(T.t).join(', ')} · ${T.qs.length} questions on SG Maths Thinkers`)), h('p', {}, T.t.story))],
+    decides: T => `all nine parts, and the Primary ${T.t.lv} topic “${T.t.title}”.` },
+  { step: 'pick', title: 'The page sorts the questions of the topic',
+    say: T => `By the labels on the site, ${T.has.length} of the ${T.qs.length} questions already build one of the nine parts. The other ${T.qs.length - T.has.length} do not yet. They are on the topic that the class is doing, so they are the ones to enable with Gemini.`,
+    draw: T => { const row = q => h('li', { class: q === T.q ? 'picked' : '' }, h('b', {}, `Question ${q.n} `), q === T.q && h('span', { class: 'tag plain' }, 'The teacher picks this one'), PART_OF[q.think] && partTags([PART_OF[q.think]]), h('span', { class: 'block' }, brief(q.text)));
+      return [h('div', { class: 'sorted yes' }, h('h4', {}, `Already builds a part: ${T.has.length} questions`), h('ul', { class: 'tour-qs' }, T.has.map(row))),
+        h('div', { class: 'sorted no' }, h('h4', {}, `Not yet, but on the topic: ${T.qs.length - T.has.length} questions to enable`), h('ul', { class: 'tour-qs' }, T.qs.filter(q => !T.has.includes(q)).map(row)))]; },
+    decides: T => `question ${T.q.n}, about three teachers at one photocopier. It builds none of the nine parts yet.` },
+  { step: 'assess', title: 'The teacher judges the question, then reads Gemini\'s opinion',
+    say: 'For each part the teacher asks: does a pupil have to use it to answer? Then Gemini gives a second opinion, with its reasons.',
+    draw: T => [questionCard(T.t, T.q, false),
+      lane('ai', 'Gemini\'s second opinion, beside the teacher\'s judgement', table(['Part', 'Teacher', 'Gemini', 'Gemini\'s reason'], Object.entries(PARTS).map(([k, v]) => h('tr', { class: T.mine[k] === 'n' ? '' : 'some' }, h('th', {}, v[1]), h('td', {}, VERDICT[T.mine[k]]), h('td', {}, VERDICT[T.assess.parts[k].verdict]), h('td', {}, T.assess.parts[k].reason)))))],
+    decides: () => 'the question is not yet 21CC-enabled. A pupil can pick the right choice without giving any reason. Gemini agrees on all nine parts, but the decision is the teacher\'s.' },
+  { step: 'enable', title: 'Gemini brainstorms three ideas',
+    say: T => `The teacher sets the target: pupils should have to use ${names(EXAMPLE.targets)}. Gemini suggests three ways to change the question. It does not write the task yet.`,
+    draw: T => [lane('ai', 'Gemini\'s three ideas', h('div', { class: 'ideas' }, T.ideas.map((idea, i) => h('div', { class: 'idea-card' + (i ? '' : ' chosen') }, h('h4', {}, `${i + 1} · ${idea.title}`), partTags(idea.parts), h('p', {}, idea.change), h('p', { class: 'small' }, h('b', {}, 'Pupils: '), idea.pupils_do)))))],
+    decides: T => `idea 1, “${T.ideas[0].title}”. A pupil cannot answer Mrs Pillai with a number alone.` },
+  { step: 'enable', title: 'Gemini writes the task, and the teacher checks the maths',
+    say: 'Gemini writes idea 1 as a task for pupils, with its working. The teacher works the answer out before trusting it, and finds a slip.',
+    draw: T => { const t = T.tasks[0], slip = w => /6 \+ 8 \+ 12 = 24/.test(w);
+      return [lane('ai', 'Gemini\'s draft 1 of the task', h('div', { class: 'sheet task' }, h('h4', {}, t.title), partTags(t.parts), h('h5', {}, 'For pupils'), h('p', {}, t.for_pupils), h('h5', {}, 'Working'), h('ol', {}, t.working.map(w => h('li', { class: slip(w) ? 'slip' : '' }, w, slip(w) && h('b', {}, ' ✗ The teacher gets 26.')))))),
+        lane('me', 'The teacher\'s own working', h('p', {}, '6 + 8 + 12 is 26, not 24. So the saving is wrong too. A draft with wrong maths cannot go to pupils.'))]; },
+    decides: () => `send the draft back to Gemini with this feedback: “${EXAMPLE.feedback}”` },
+  { step: 'enable', title: 'Gemini corrects the task, and the teacher approves it',
+    say: 'Gemini acts on the feedback and says what it changed. The teacher checks again before approving.',
+    draw: T => { const t = T.tasks[1];
+      return [lane('ai', 'Gemini\'s draft 2 of the task', h('div', { class: 'changes' }, h('b', {}, 'What Gemini says it changed'), bullets(EXAMPLE.task[1].changes)),
+        h('div', { class: 'sheet task' }, h('h5', {}, 'Answer'), h('p', {}, t.answer), h('h5', {}, 'Working'), bullets(t.working, 'ol'), h('h5', {}, 'Checked a second way'), h('p', {}, t.second_check))),
+        lane('me', 'What the teacher checked', h('ul', { class: 'done-list' }, ['The answer, worked out by hand, matches.', `A pupil cannot answer without ${names(t.parts)}.`, `The words, the numbers and the method suit Primary ${T.t.lv}.`, 'The details are true, and no real pupil is named.'].map(x => h('li', {}, x))))]; },
+    decides: () => 'approve the task. It goes into the lesson plan as an activity.' },
+  { step: 'lesson', title: 'The teacher describes the class, and adds a look next door',
+    say: 'Gemini needs to know the class before it drafts a lesson. The teacher may also add one optional activity, first or last, on how pupils in another ASEAN country meet the same question.',
+    draw: T => { const s = T.ls, w = s.nd.twin;
+      return [lane('me', 'The class', bullets([`Primary ${s.lv}, one lesson of ${s.min} minutes.`, `What pupils know: ${s.know}`, 'AI in the lesson: the teacher shows an AI tool on the class screen, and only the teacher types.'])),
+        lane('me', `Optional activity: the same question in ${w.country}`, h('div', { class: 'twin-card' }, h('p', { class: 'small' }, h('a', { href: `../../math${w.c}/#/t/${T.t.id}`, target: '_blank', rel: 'noopener' }, `“${w.title}” on ${w.site}`)), h('p', { class: 'q-text' }, h('b', {}, `Question ${w.q.n}: `), w.q.text)),
+          h('p', { class: 'small' }, 'This is the real page of that country\'s site, not something an AI wrote. The teacher can switch to any other ASEAN country, as often as they like.'))]; },
+    decides: T => `a ${T.ls.min}-minute lesson for Primary ${T.ls.lv}, with the optional activity about ${T.ls.nd.twin.country} placed last.` },
+  { step: 'lesson', title: 'Gemini drafts the lesson plan, and the page checks it',
+    say: 'A lesson plan needs learning outcomes, activities that reach them, and assessments that confirm them. The page checks that every outcome has both.',
+    draw: T => { const st = { targets: Object.keys(PARTS), acts: T.acts, lesson: { setup: T.ls } }, n = Object.keys(coverage(st)).length;
+      return [lane('ai', `Gemini's draft: “${T.L.title}”`, h('h4', {}, 'Learning outcomes'), outcomesView(T.L, null),
+        h('details', { class: 'peek' }, h('summary', {}, 'Read the whole lesson plan: activities, assessments and materials'), lessonView(T.L, null, T.acts))),
+        lane('me', 'Checks that the page ran', checksView(lessonChecks(T.L, T.ls, T.acts), T.L, T.L.activities, 'activity', true),
+          h('p', { class: 'small' }, h('b', {}, `This lesson builds ${n} of the nine parts. `), 'The teacher can add more questions from the topic for the others.'), coverageView(st))]; },
+    decides: () => 'approve the lesson plan, after checking that each outcome is something to see or hear from pupils in the lesson.' },
+  { step: 'cascade', title: 'Gemini adapts the lesson into a cascade plan',
+    say: T => `The lesson plan was for the teacher's own class. The cascade plan is for teacher leaders and student leaders to take it to the rest of the pupils: here ${T.cs.size}, in sessions of ${T.cs.min} minutes, within ${T.cs.weeks} weeks.`,
+    draw: T => [lane('ai', `Gemini's draft: “${T.C.title}”`, h('h4', {}, 'What Gemini changed for these pupils and leaders'), table(['Change', 'Why'], T.C.adaptations.map(a => h('tr', {}, h('td', {}, a.change), h('td', {}, a.why)))),
+      h('h4', {}, 'Sessions'), bullets(T.C.sessions.map(x => `${x.id} · ${x.title} · ${x.minutes} minutes · led by ${x.led_by}`)),
+      h('details', { class: 'peek' }, h('summary', {}, 'Read the whole cascade plan: briefing for leaders, sessions, assessments and rollout'), cascadeView(T.C, null))),
+      lane('me', 'Checks that the page ran', checksView(cascadeChecks(T.C, T.cs), T.C, T.C.sessions, 'session', true))],
+    decides: () => 'approve the cascade plan, after checking that a leader could run each session and that a teacher is in charge of every one.' },
+  { step: 'pack', title: 'The final pack, and who did what',
+    say: 'The pack puts both plans on one sheet to print and sign, with a dated record of every draft and every decision. Gemini drafted. The teacher judged every draft, and answers for the plan.',
+    draw: () => [whoTable()],
+    decides: () => 'sign the pack, share it with the head of department, and teach the lesson.' },
+];
+function renderTour(top, focus) {
+  const T = TOUR, sc = SCREENS[T.i], steps = $('steps'), stage = $('stage'), at = STEPS.findIndex(s => s[0] === sc.step), last = T.i === SCREENS.length - 1, text = x => (typeof x === 'function' ? x(T) : x);
+  const go = (i, from) => { T.i = i; renderTour(true, from); };
+  steps.innerHTML = '';
+  steps.append(...STEPS.map(([k, name], n) => h('li', {}, h('button', { type: 'button', 'aria-current': n === at ? 'step' : null, class: n < at ? 'done' : '', onclick: () => go(SCREENS.findIndex(s => s.step === k)) },
+    h('span', { class: 'n' }, n < at ? '✓' : String(n + 1)), h('span', {}, name, k === 'enable' ? h('small', {}, 'if it is not yet') : null)))));
+  stage.innerHTML = '';
+  add(stage, h('header', { class: 'stage-head' }, h('p', { class: 'eyebrow dark' }, `Worked example · screen ${T.i + 1} of ${SCREENS.length} · step ${at + 1}, ${STEPS[at][1]}`), h('h2', {}, sc.title), h('p', { class: 'lead' }, text(sc.say))),
+    sc.draw(T), decides(sc.decides(T)),
+    h('nav', { class: 'tour-nav', 'aria-label': 'Worked example' },
+      h('button', { class: 'btn ghost', type: 'button', id: 'tour-prev', disabled: T.i === 0, onclick: () => go(T.i - 1, 'tour-prev') }, '← Previous'),
+      h('span', {}, `${T.i + 1} of ${SCREENS.length}`),
+      last ? h('button', { class: 'btn', type: 'button', id: 'tour-next', onclick: endTour }, S.pick || S.acts.length ? 'Go back to my plan' : 'Start my own plan') : h('button', { class: 'btn', type: 'button', id: 'tour-next', onclick: () => go(T.i + 1, 'tour-next') }, 'Next →')));
+  centre(steps);
+  if (top) requestAnimationFrame(() => { steps.scrollIntoView({ block: 'start' }); const b = focus && $(focus); (b && !b.disabled ? b : focus && $('tour-next'))?.focus({ preventScroll: true }); });
+}
+async function startTour() {
+  try {
+    const d = await loadTopics(), t = d.topics.find(x => x.id === EXAMPLE.topic), qs = (await loadQuestions(t.lv))[t.id], q = qs.find(x => x.id === EXAMPLE.question);
+    const tasks = EXAMPLE.task.map(x => READ.task(x).task), assess = READ.assess(EXAMPLE.assess);
+    const act = { key: actKey(t, q), id: t.id, title: t.title, unit: t.unit, lv: t.lv, year: SG.year, q, how: 'enabled', parts: tasks[1].parts, task: tasks[1], by: 'the teacher', at: now(), asked: true };
+    const twin = await twinOf(EXAMPLE.lessonSetup.nd.c, act);
+    TOUR = { i: 0, t, qs, q, has: qs.filter(x => PART_OF[x.think]), assess, mine: { ...Object.fromEntries(Object.keys(PARTS).map(k => [k, 'n'])), ...EXAMPLE.mine }, ideas: READ.ideas(EXAMPLE.ideas).ideas, tasks,
+      L: READ.lesson(EXAMPLE.lesson).lesson, C: READ.cascade(EXAMPLE.cascade).cascade, acts: [act], ls: { ...EXAMPLE.lessonSetup, nd: { ...EXAMPLE.lessonSetup.nd, twin } }, cs: EXAMPLE.cascadeSetup };
+    $('start-out').hidden = true; render(true);
+  } catch { tell($('start-out'), 'no', 'The example did not load. Check the connection and try again.'); }
+}
+function endTour() {
+  TOUR = null;
+  const u = new URL(location.href); if (u.searchParams.has('example')) { u.searchParams.delete('example'); history.replaceState(null, '', u); }
+  render(true);
+}
+
 /* ---------- the page ---------- */
 const open = k => ({ pick: true, assess: !!S.pick, enable: !!S.pick?.en, lesson: S.acts.length > 0, cascade: S.lesson?.status === 'approved', pack: S.lesson?.status === 'approved' })[k];
 const doneStep = k => ({ pick: !!S.pick || S.acts.length > 0, assess: !!S.pick?.decided || S.acts.length > 0, enable: S.acts.some(a => a.how === 'enabled'), lesson: S.lesson?.status === 'approved', cascade: S.cascade?.status === 'approved', pack: false })[k];
 const DRAW = { pick: stepPick, assess: stepAssess, enable: stepEnable, lesson: stepLesson, cascade: stepCascade, pack: stepPack };
 
+/** On a phone the six steps scroll sideways, so bring the current one into view. */
+const centre = steps => { const c = steps.querySelector('[aria-current]'); if (c) steps.scrollLeft = c.offsetLeft - (steps.clientWidth - c.offsetWidth) / 2; };
 function render(top) {
+  $('example-on').hidden = !TOUR;
+  if (TOUR) return renderTour(top);
   if (!open(S.step)) S.step = 'pick';
   const steps = $('steps'), stage = $('stage'), i = STEPS.findIndex(s => s[0] === S.step);
   steps.innerHTML = '';
@@ -700,27 +801,24 @@ function render(top) {
   stage.append(h('header', { class: 'stage-head' }, h('h2', {}, `${i + 1} · ${STEPS[i][1] === 'Enable it' ? 'Make it 21CC-enabled' : STEPS[i][1]}`),
     h('div', { class: 'duo' }, h('p', { class: 'ai' }, h('b', {}, 'Gemini (AI): '), WHO[S.step][0]), h('p', { class: 'me' }, h('b', {}, 'You: '), WHO[S.step][1]))));
   DRAW[S.step](stage);
-  $('example-on').hidden = !S.example;
+  centre(steps);
   if (top) requestAnimationFrame(() => steps.scrollIntoView({ block: 'start' }));
 }
 
-async function startExample() {
-  try {
-    const d = await loadTopics(), t = d.topics.find(x => x.id === EXAMPLE.topic);
-    await loadQuestions(t.lv);
-    S = { ...blank(), example: true }; Object.assign(F, { lv: t.lv, strand: '', q: '', show: 'all', open: t.id });
-    note('me', 'pick', `You opened the worked example on “${t.title}” (Primary ${t.lv}).`); save(); render(true);
-  } catch { tell($('start-out'), 'no', 'The example did not load. Check the connection and try again.'); }
-}
 function armed(btn, warn, act) {
   let on = false; const text = btn.textContent;
   btn.addEventListener('click', () => { if (!on && (S.pick || S.acts.length)) { on = true; btn.textContent = warn; setTimeout(() => { on = false; btn.textContent = text; }, 4000); return; } on = false; btn.textContent = text; act(); });
 }
-armed($('example'), 'Tap again: this replaces the plan you have started', startExample);
-armed($('fresh'), 'Tap again: this clears the plan you have started', () => { S = blank(); save(); render(true); });
+$('example').addEventListener('click', startTour);
+$('leave').addEventListener('click', endTour);
+armed($('fresh'), 'Tap again: this clears the plan you have started', () => { TOUR = null; S = blank(); save(); render(true); });
+addEventListener('keydown', e => {
+  if (!TOUR || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], .scroll')) return;
+  if (e.key === 'ArrowRight') $('tour-next')?.click(); else if (e.key === 'ArrowLeft') $('tour-prev')?.click();
+});
 $('who-table').append(whoTable());
 
 const url = new URL(location.href);
 if (url.searchParams.get('t')) { F.open = url.searchParams.get('t'); S.step = 'pick'; }
 render();
-if (url.searchParams.has('example') && !S.pick && !S.acts.length) startExample();
+if (url.searchParams.has('example')) startTour();

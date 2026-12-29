@@ -6,8 +6,8 @@
 import { GROUPS, KINDS, PARTS, PART_OF, COUNTRIES } from './kinds.js?v=2';
 import { h, copy } from './widgets.js';
 import { get, set } from './store.js';
-import { DIFFICULTY, LEADERS, matchPrompt, assessPrompt, ideasPrompt, taskPrompt, lessonPrompt, cascadePrompt, revisePrompt, urlOf } from './wfprompts.js?v=1';
-import { EXAMPLE } from './wfexample.js?v=2';
+import { DIFFICULTY, LEADERS, matchPrompt, assessPrompt, ideasPrompt, taskPrompt, lessonPrompt, cascadePrompt, revisePrompt, urlOf } from './wfprompts.js?v=2';
+import { EXAMPLE } from './wfexample.js?v=3';
 
 const $ = id => document.getElementById(id);
 const SG = { code: 'sg', country: 'Singapore', name: 'SG Maths Thinkers', year: 'Primary' };
@@ -31,8 +31,16 @@ const cur = p => p.drafts[p.drafts.length - 1];
 let S = { ...blank(), ...get('wf', {}) };
 if (S.example) S = blank(); // a plan left over from the earlier worked example, which filled in the teacher's own plan
 if (!Array.isArray(S.targets)) S.targets = Object.keys(PARTS);
-let saveSoon;
-const save = () => { clearTimeout(saveSoon); set('wf', S); };
+let saveSoon, trial = false; // trial: a saved file is being tried out, so nothing may be kept
+const save = () => { if (trial) return; clearTimeout(saveSoon); S.savedAt = now(); set('wf', S); showSaved(); };
+/** Says when the plan was last kept, or warns that this browser does not keep it (private mode, or storage is full). */
+function showSaved() {
+  const el = $('saved'), any = !!(S.pick || S.acts.length); if (!el) return;
+  $('keep').hidden = !any; el.hidden = !any || !S.savedAt; if (el.hidden) return;
+  let kept = false; try { kept = (localStorage.getItem('aseanmath-teach:v1') || '').includes(S.savedAt); } catch { /* storage is off */ }
+  el.className = kept ? 'small' : 'say no';
+  el.textContent = kept ? `Last kept in this browser: ${day(S.savedAt)}.` : 'This browser is not keeping your plan. Save it as a file before you close the page.';
+}
 const note = (by, step, text) => S.log.push({ at: now(), by, step, text });
 const names = keys => { const a = keys.map(k => PARTS[k][1].toLowerCase()); return a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`; };
 const partTags = keys => h('span', { class: 'tags' }, keys.map(k => h('span', { class: 'tag ' + PARTS[k][0] }, PARTS[k][1])));
@@ -74,6 +82,7 @@ const READ = {
     for (const [k, v] of Object.entries(src)) {
       const key = partKey(k); if (!key || typeof v !== 'object') continue;
       const w = str(v.verdict).toLowerCase();
+      if (!/^(yes|no|partly|partial)/.test(w)) throw new Error(`Gemini's verdict on ${PARTS[key][1].toLowerCase()} is “${str(v.verdict) || 'empty'}”. It must be yes, partly or no. Ask Gemini to answer again, then paste the new reply.`);
       parts[key] = { verdict: w.startsWith('y') ? 'y' : w.startsWith('p') ? 'p' : 'n', evidence: none(v.evidence), reason: str(v.reason) };
     }
     if (Object.keys(parts).length < Object.keys(PARTS).length) throw new Error('The reply does not have a verdict for all nine parts. Ask Gemini to answer again with all nine, then paste the new reply.');
@@ -87,6 +96,8 @@ const READ = {
   task(o) {
     const t = o.task || o;
     if (!str(t.for_pupils)) throw new Error('The reply has no task for pupils in it. Ask Gemini to answer again in the format of the prompt.');
+    const open = arr(t.good_answer_has).some(x => str(x)), gone = [!str(t.answer) && 'the answer (or a model answer)', !open && !arr(t.working).some(x => str(x)) && 'the working', !open && !str(t.second_check) && 'the second check'].filter(Boolean);
+    if (gone.length) throw new Error(`The task came without ${gone.join(' and ')}. Ask Gemini to answer again with every part of the format filled in, then paste the new reply.`);
     return { task: { title: str(t.title), parts: partKeys(t.parts), for_pupils: str(t.for_pupils), answer: str(t.answer), working: arr(t.working).map(str), second_check: str(t.second_check), good_answer_has: arr(t.good_answer_has).map(str).filter(Boolean), needed_because: str(t.needed_because), listen_for: str(t.listen_for), follow_up: str(t.follow_up), unsure: none(t.unsure) } };
   },
   outcomes: v => arr(v).filter(x => x && typeof x === 'object').map((x, i) => ({ id: ids(x.id)[0] || 'LO' + (i + 1), text: str(x.text), kind: /ai/i.test(str(x.kind)) ? 'ai' : /21|cc|comp/i.test(str(x.kind)) ? '21cc' : 'maths', parts: partKeys(x.parts) })),
@@ -133,19 +144,20 @@ function aiBox({ prompt, draftNo = 1, read, done }) {
 }
 
 /** The teacher's decision on a draft: the checks they answer for, then approve, send back or reject. */
-function judgeBox({ checks, blockers = [], approveText, hint, onApprove, onBack, onReject, rejectText = 'Reject it' }) {
+function judgeBox({ checks, blockers = () => [], approveText, hint, onApprove, onBack, onReject, rejectText = 'Reject it' }) {
   const ticks = checks.map(c => h('input', { type: 'checkbox' }));
   const name = h('input', { type: 'text', id: 'who', value: S.who, autocomplete: 'off', placeholder: 'For example: Mdm Tan, or TSL', oninput: e => { S.who = e.target.value.trim(); clearTimeout(saveSoon); saveSoon = setTimeout(save, 400); } });
   const fb = h('textarea', { rows: 3, id: 'fb', placeholder: hint || 'Say what to change, point by point. Gemini is asked to act on every point and to change nothing else.' });
   const out = h('p', { class: 'say', hidden: true, role: 'alert' });
-  return h('div', { class: 'judge' },
+  const box = h('div', { class: 'judge' },
     h('p', {}, h('b', {}, 'Before you approve, tick what you have checked.'), ' These are the things that you answer for.'),
     h('ul', { class: 'ticks-list' }, checks.map((c, i) => h('li', {}, h('label', {}, ticks[i], h('span', {}, c))))),
     h('div', { class: 'field' }, h('label', { for: 'who' }, 'Your name or initials (printed on the plan, kept in this browser only)'), name),
     h('div', { class: 'field' }, h('label', { for: 'fb' }, 'Feedback for Gemini, or your reason for rejecting'), fb),
     h('div', { class: 'tool-row' },
       h('button', { class: 'btn', type: 'button', onclick: () => {
-        if (blockers.length) return tell(out, 'no', `This draft cannot be approved yet. ${blockers.join(' ')} Send it back with feedback.`);
+        const stop = blockers(); // checked now, on the draft as it stands
+        if (stop.length) return tell(out, 'no', `This draft cannot be approved yet. ${stop.join(' ')} Correct it in the draft, or send it back with feedback.`);
         if (ticks.some(t => !t.checked)) return tell(out, 'tip', 'Tick each check first. If one of them is not true, send the draft back or reject it.');
         if (!name.value.trim()) return tell(out, 'tip', 'Add your name or initials. The plan records who approved it.');
         S.who = name.value.trim(); onApprove();
@@ -153,6 +165,9 @@ function judgeBox({ checks, blockers = [], approveText, hint, onApprove, onBack,
       h('button', { class: 'btn ghost', type: 'button', onclick: () => (fb.value.trim() ? onBack(fb.value.trim()) : tell(out, 'tip', 'Write your feedback in the box first.')) }, 'Send it back with my feedback'),
       h('button', { class: 'btn ghost danger', type: 'button', onclick: () => (fb.value.trim() ? onReject(fb.value.trim()) : tell(out, 'tip', 'Write your reason in the box first. It goes into the record.')) }, rejectText)),
     out);
+  /** After an edit the ticks no longer hold, so they are cleared. The feedback stays. */
+  box.edited = () => { const had = ticks.some(t => t.checked); ticks.forEach(t => { t.checked = false; }); if (had) tell(out, 'tip', 'You changed the draft, so tick the checks again.'); else out.hidden = true; };
+  return box;
 }
 
 /** A piece of a draft that the teacher can change by typing in it. `draft` is null when the text can no longer change. */
@@ -177,12 +192,24 @@ function questionCard(t, q, full) {
       q.list && h('p', { class: 'small' }, h('b', {}, 'Pupils check their own answer against: '), q.list.join('; '))));
 }
 
+/** One approved activity in the parts that a colleague needs: what pupils get, and what only the teacher gets. The pack and its text copy both use it. */
+function taskOf(a) {
+  const q = a.q, own = a.how === 'enabled', t = a.task, has = x => (x ? arr(x).map(str).filter(Boolean) : []);
+  return {
+    title: own ? t.title : `Question ${q.n} of “${a.title}”`, url: urlOf('sg', a.id),
+    text: own ? t.for_pupils : q.text, art: q.art || '', opts: own ? [] : q.opts || [], // a rewritten task may still use the drawing of its question
+    from: own ? { text: q.text, opts: q.opts || [] } : null,
+    key: [['Answer', has(own ? t.answer : q.ans)], ['Working', has(own ? t.working : q.sol)], ['Checked a second way', has(own && t.second_check)], ['A good answer has', has(own ? t.good_answer_has : q.list)], ['Listen for', has(own && t.listen_for)], ['Follow-up question', has(own && t.follow_up)]].filter(([, v]) => v.length),
+  };
+}
+const ABC = 'ABCDEFGH';
+
 /* ---------- step 1: choose the parts to develop, the topic and a question ---------- */
 let D = null;
 const Q = {};
 const F = { lv: 0, strand: '', q: '', show: 'all', open: null };
-const loadTopics = () => (D ? Promise.resolve(D) : fetch('data/sg.json?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => (D = d)));
-const loadQuestions = lv => (Q[lv] ||= fetch(`data/q/sg-${lv}.json?v=1`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete Q[lv]; throw e; }));
+const loadTopics = () => (D ? Promise.resolve(D) : fetch('data/sg.json?v=3').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => (D = d)));
+const loadQuestions = lv => (Q[lv] ||= fetch(`data/q/sg-${lv}.json?v=2`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete Q[lv]; throw e; }));
 const OTHER = 'Enrichment (not in the primary syllabus)';
 const strands = t => { const s = (t.syl || []).filter(x => x[0] === 'Pri').map(x => x[2].split(', ')[1].replace(/ \d+$/, '')); return s.length ? [...new Set(s)] : [OTHER]; };
 const actKey = (t, q) => `${t.id}:${q.id}`;
@@ -406,20 +433,23 @@ function stepEnable(stage) {
         done: (data, changes) => { en.task.drafts.push({ data, at: now(), changes }); en.task.pending = null; note('ai', 'enable', `Gemini wrote draft ${en.task.drafts.length} of the task “${data.task.title}”.`); save(); render(); } })));
   }
   const d = cur(en.task), t = d.data.task;
-  stage.append(lane('ai', '4 · Gemini\'s draft of the task', draftHead(en.task, 'the task'), changesNote(en.task),
+  const sheet = lane('ai', '4 · Gemini\'s draft of the task', draftHead(en.task, 'the task'), changesNote(en.task),
     h('p', { class: 'small' }, 'You can type in any part of the draft to change it.'),
     h('div', { class: 'sheet task' }, ed(t, 'title', d, 'h4'), partTags(t.parts),
       h('h5', {}, 'For pupils'), ed(t, 'for_pupils', d, 'p'), h('h5', {}, 'Answer'), ed(t, 'answer', d, 'p'),
       h('h5', {}, 'Working'), edList(t.working, d, 'ol'), h('h5', {}, 'Checked a second way'), ed(t, 'second_check', d, 'p'),
       t.good_answer_has.length ? h('h5', {}, 'A good answer has') : null, t.good_answer_has.length ? edList(t.good_answer_has, d) : null,
       h('h5', {}, 'Why the part is needed'), ed(t, 'needed_because', d, 'p'), h('h5', {}, 'Listen for'), ed(t, 'listen_for', d, 'p'), h('h5', {}, 'Follow-up question'), ed(t, 'follow_up', d, 'p'),
-      t.unsure && h('p', { class: 'unsure' }, h('b', {}, 'Gemini is not sure about: '), t.unsure))));
-  stage.append(lane('me', '5 · Judge the draft',
-    judgeBox({ approveText: 'Approve it and add it to the lesson plan',
+      t.unsure && h('p', { class: 'unsure' }, h('b', {}, 'Gemini is not sure about: '), t.unsure)));
+  stage.append(sheet);
+  const judge = judgeBox({ approveText: 'Approve it and add it to the lesson plan',
+      blockers: () => [!t.for_pupils.trim() && 'The task for pupils is empty.', !t.answer.trim() && 'The answer is empty.'].filter(Boolean),
       checks: ['I worked out the answer myself, and it matches.', `A pupil cannot answer it without ${names(t.parts.length ? t.parts : en.targets)}.`, `The words, the numbers and the method suit Primary ${p.t.lv}.`, 'The local details are true, and nothing in it names or describes a real pupil.'],
       onApprove: () => { if (d.edited) note('me', 'enable', 'You edited Gemini\'s draft of the task before approving it.'); addActivity(p, 'enabled', t.parts.length ? t.parts : en.targets, t); },
       onBack: fb => { en.task.pending = { feedback: fb }; note('me', 'enable', `You sent draft ${en.task.drafts.length} of the task back: “${fb}”`); save(); render(); },
-      onReject: why => { note('me', 'enable', `You rejected the task “${t.title}”: “${why}”`); en.idea = null; en.task = product(); save(); render(); }, rejectText: 'Reject it and choose another idea' })));
+      onReject: why => { note('me', 'enable', `You rejected the task “${t.title}”: “${why}”`); en.idea = null; en.task = product(); save(); render(); }, rejectText: 'Reject it and choose another idea' });
+  sheet.addEventListener('input', judge.edited);
+  stage.append(lane('me', '5 · Judge the draft', judge));
 }
 
 /* ---------- checks that the page runs on a plan ---------- */
@@ -428,40 +458,53 @@ const VAGUE = /\b(understand|know|learn|appreciate|be aware|become aware|familia
 function planChecks(plan, units, word, extra) {
   const out = [], los = plan.outcomes.map(o => o.id);
   const untaught = los.filter(id => !units.some(u => u.outcomes.includes(id))), untested = los.filter(id => !plan.assessments.some(a => ids(a.outcome).includes(id)));
-  const vague = plan.outcomes.filter(o => !/^pupils can\b/i.test(o.text) || VAGUE.test(o.text)).map(o => o.id), blind = plan.assessments.filter(a => !a.attained_if || !a.task).map(a => a.id);
+  const vague = plan.outcomes.filter(o => !/^pupils can\b/i.test(o.text) || VAGUE.test(o.text)).map(o => o.id), blind = plan.assessments.filter(a => !a.attained_if.trim() || !a.task.trim()).map(a => a.id);
+  const all = [...los, ...units.map(u => u.id), ...plan.assessments.map(a => a.id)], twice = [...new Set(all.filter((id, i) => all.indexOf(id) !== i))];
+  const badTime = units.flatMap(u => (u.steps ? u.steps.map(y => y.minutes) : [u.minutes]).some(m => !(m > 0)) ? [u.id] : []), empty = plan.outcomes.filter(o => !o.text.trim()).map(o => o.id);
   const strays = [...new Set([...units.flatMap(u => u.outcomes), ...plan.assessments.flatMap(a => ids(a.outcome))])].filter(id => !los.includes(id));
   out.push([!untaught.length, true, untaught.length ? `No ${word} works towards ${untaught.join(', ')}.` : `Every learning outcome has at least one ${word}.`]);
   out.push([!untested.length, true, untested.length ? `No assessment confirms ${untested.join(', ')}.` : 'Every learning outcome has at least one assessment.']);
   out.push([!blind.length, true, blind.length ? `${blind.join(', ')} does not say what pupils do or what shows that the outcome is attained.` : 'Every assessment says what pupils do and what shows that the outcome is attained.']);
   out.push([!vague.length, false, vague.length ? `${vague.join(', ')} may not be something you can see or hear. An outcome should start with “Pupils can” and avoid words such as understand, know and appreciate.` : 'Every outcome starts with “Pupils can” and names something that can be seen or heard.']);
-  if (strays.length) out.push([false, false, `${strays.join(', ')} is named in the plan but is not in the list of outcomes.`]);
+  out.push([!twice.length, true, twice.length ? `${twice.join(', ')} is used for more than one thing. Every outcome, ${word} and assessment needs its own number.` : `Every outcome, ${word} and assessment has its own number.`]);
+  out.push([!badTime.length, true, badTime.length ? `${badTime.join(', ')} has a time that is not a number of minutes above 0.` : 'Every time is a number of minutes above 0.']);
+  if (empty.length) out.push([false, true, `${empty.join(', ')} has no words.`]);
+  if (strays.length) out.push([false, true, `${strays.join(', ')} is named in the plan but is not in the list of outcomes.`]);
   return [...out, ...extra];
 }
 const lessonChecks = (L, s, acts) => {
   const core = L.activities.filter(a => !a.optional), extra = L.activities.filter(a => a.optional), nd = s.nd?.on && s.nd.twin && !s.nd.twin.none && s.nd.twin, place = nd && (s.nd.pos === 'first' ? L.activities[0] : L.activities.at(-1));
-  const total = core.reduce((n, a) => n + a.minutes, 0), unused = acts.map((_, i) => 'Q' + (i + 1)).filter(q => !L.activities.some(a => a.uses.split(/[^A-Z0-9]+/).includes(q)));
+  const total = core.reduce((n, a) => n + a.minutes, 0), unused = acts.map((_, i) => 'Q' + (i + 1)).filter(q => !core.some(a => a.uses.split(/[^A-Z0-9]+/).includes(q)));
+  const nextLO = L.outcomes.filter(o => (o.parts.includes('global') || o.parts.includes('crosscultural')) && extra.some(a => a.outcomes.includes(o.id)) && L.assessments.some(a => ids(a.outcome).includes(o.id)));
   const parts = [...new Set(acts.flatMap(a => a.parts))], missing = parts.filter(k => !L.outcomes.some(o => o.parts.includes(k))), ai = L.activities.filter(a => a.ai_use).map(a => a.id);
   return planChecks(L, L.activities, 'activity', [
     [total === s.min, false, total === s.min ? `The activities add up to ${s.min} minutes${extra.length ? ', without the optional one' : ''}.` : `The activities add up to ${total} minutes${extra.length ? ' without the optional one' : ''}, and your lesson has ${s.min}.`],
     ...(nd ? [[extra.length === 1 && place.optional, false, extra.length === 1 && place.optional ? `The optional activity about ${nd.country} is there, and it comes ${s.nd.pos}.` : `The plan should have one optional activity about ${nd.country}, placed ${s.nd.pos}.`],
-      [L.outcomes.some(o => o.parts.includes('global') || o.parts.includes('crosscultural')), false, L.outcomes.some(o => o.parts.includes('global') || o.parts.includes('crosscultural')) ? 'The optional activity has its own outcome for global or cross-cultural literacy.' : 'No outcome is tagged with global or cross-cultural literacy for the optional activity.']] : []),
-    [!unused.length, true, unused.length ? `The plan does not use ${unused.join(', ')}, which you approved.` : 'Every approved activity is used.'],
+      [nextLO.length > 0, false, nextLO.length ? 'The optional activity has its own outcome for global or cross-cultural literacy, with an assessment.' : 'The optional activity does not work towards an outcome for global or cross-cultural literacy that is also assessed.']] : []),
+    [!unused.length, true, unused.length ? `The lesson does not use ${unused.join(', ')}, which you approved. An optional activity does not count, because the lesson must work without it.` : 'Every approved activity is used in the lesson itself.'],
     [!missing.length, false, missing.length ? `No outcome is tagged with ${names(missing)}, which the approved activities build.` : 'Every part that the approved activities build has an outcome.'],
+    ...(s.aiGoal ? [[L.outcomes.some(o => o.kind === 'ai'), false, L.outcomes.some(o => o.kind === 'ai') ? 'There is a learning outcome about AI, as you asked.' : 'You asked for a learning outcome about AI, and there is none.']] : []),
     ...(s.ai === 'none' ? [[!ai.length, false, ai.length ? `${ai.join(', ')} uses an AI tool, but you chose a lesson without AI.` : 'No activity uses an AI tool, as you chose.']] : []),
   ]);
 };
 const cascadeChecks = (C, s) => {
-  const off = C.sessions.filter(x => x.steps.reduce((n, y) => n + y.minutes, 0) !== x.minutes || x.minutes !== s.min).map(x => x.id), noLead = C.sessions.filter(x => !x.led_by).map(x => x.id), ai = C.sessions.filter(x => x.ai_use).map(x => x.id);
+  const off = C.sessions.filter(x => x.steps.reduce((n, y) => n + y.minutes, 0) !== x.minutes || x.minutes !== s.min).map(x => x.id), noLead = C.sessions.filter(x => !x.led_by.trim()).map(x => x.id), ai = C.sessions.filter(x => x.ai_use).map(x => x.id);
+  const some = list => list.some(x => x.trim()), keeper = C.assessments.filter(a => !(a.collected_by || '').trim()).map(a => a.id), weeks = C.rollout.some(r => r.what.trim() && r.who.trim());
   return planChecks(C, C.sessions, 'session', [
     [!off.length, false, off.length ? `The steps of ${off.join(', ')} do not add up to a session of ${s.min} minutes.` : `The steps of every session add up to ${s.min} minutes.`],
     [!noLead.length, true, noLead.length ? `${noLead.join(', ')} does not say who leads it.` : 'Every session says who leads it.'],
-    [C.leader_brief.steps.length > 0 && C.leader_brief.ready_when.length > 0, true, C.leader_brief.steps.length && C.leader_brief.ready_when.length ? 'The leaders\' briefing says what happens and when a leader is ready.' : 'The leaders\' briefing is missing, or does not say when a leader is ready.'],
+    [some(C.leader_brief.steps) && some(C.leader_brief.ready_when), true, some(C.leader_brief.steps) && some(C.leader_brief.ready_when) ? 'The leaders\' briefing says what happens and when a leader is ready.' : 'The leaders\' briefing is missing, or does not say when a leader is ready.'],
+    [some(C.safeguards), true, some(C.safeguards) ? 'The plan has safeguards.' : 'The plan has no safeguards: what leaders must not do, and when they call a teacher.'],
+    ...(some(C.safeguards) ? [[C.safeguards.some(x => /teacher|adult/i.test(x)), false, C.safeguards.some(x => /teacher|adult/i.test(x)) ? 'The safeguards mention a teacher. Check that they say when to call one.' : 'No safeguard says when a leader calls a teacher.']] : []),
+    [weeks, true, weeks ? 'The rollout says what happens and who does it.' : 'The rollout is missing, or does not say who does what.'],
+    [!keeper.length, true, keeper.length ? `${keeper.join(', ')} does not say who keeps the evidence.` : 'Every assessment says who keeps the evidence.'],
     [C.adaptations.length > 0, false, C.adaptations.length ? `Gemini lists ${C.adaptations.length} changes that it made for these pupils.` : 'Gemini lists no change from the approved lesson. Is the plan tailored at all?'],
     ...(s.ai === 'none' ? [[!ai.length, false, ai.length ? `${ai.join(', ')} uses an AI tool, but you chose sessions without AI.` : 'No session uses an AI tool, as you chose.']] : []),
   ]);
 };
 const checksView = (checks, plan, units, word, short) => h('div', { class: 'checks' },
-  short && checks.every(c => c[0]) ? h('p', { class: 'ok' }, h('b', {}, `✓ All ${checks.length} checks pass. `), 'Every learning outcome has a way to reach it and a way to confirm it:') : h('ul', {}, checks.map(([ok, hard, text]) => h('li', { class: ok ? 'ok' : hard ? 'bad' : 'warn' }, h('b', {}, ok ? '✓ ' : hard ? '✗ ' : '! '), text, !ok && hard ? ' This must be put right before you can approve.' : ''))),
+  short && checks.every(c => c[0]) ? h('p', { class: 'ok' }, h('b', {}, `✓ All ${checks.length} checks of the structure pass. `), 'Every learning outcome has an activity and an assessment. Whether they fit each other is for the teacher to judge:') : h('ul', {}, checks.map(([ok, hard, text]) => h('li', { class: ok ? 'ok' : hard ? 'bad' : 'warn' }, h('b', {}, ok ? '✓ ' : hard ? '✗ ' : '! '), text, !ok && hard ? ' This must be put right before you can approve.' : ''))),
+  !short && checks.every(c => c[0]) && h('p', {}, h('b', {}, 'The structure is complete. '), 'Now compare what pupils do in each assessment with its “Attained if”. The page cannot tell whether the two fit.'),
   table(['Learning outcome', word[0].toUpperCase() + word.slice(1), 'Assessment'], plan.outcomes.map(o => {
     const u = units.filter(x => x.outcomes.includes(o.id)).map(x => x.id), a = plan.assessments.filter(x => ids(x.outcome).includes(o.id)).map(x => x.id);
     return h('tr', {}, h('th', {}, o.id), h('td', { class: u.length ? '' : 'gap' }, u.join(', ') || '✗ none'), h('td', { class: a.length ? '' : 'gap' }, a.join(', ') || '✗ none'));
@@ -510,6 +553,14 @@ const AI_CHOICE = [['none', 'No AI tool in front of pupils'], ['screen', 'I show
 const aiRule = lv => h('p', { class: 'small' }, lv <= 3 ? 'Primary 1 to 3: MOE does not give these pupils work that needs them to use AI, so the default is no AI tool. ' : 'Primary 4 to 6: MOE allows AI tools made for education, with a teacher supervising. Here you type, and pupils judge. ',
   h('a', { href: 'https://www.moe.gov.sg/news/parliamentary-replies/20260506-ai-usage-in-schools', target: '_blank', rel: 'noopener' }, 'MOE\'s reply in Parliament, 6 May 2026'), '. Your school\'s rules come first.');
 
+/** When the level changes, the rule shown changes with it, and Primary 1 to 3 goes back to no AI tool. The teacher can still choose otherwise. */
+function fixAi(s, rule, lv, step) {
+  rule.replaceChildren(aiRule(lv));
+  if (lv > 3 || s.ai === 'none') return;
+  s.ai = 'none'; $('f-ai').value = 'none'; note('me', step, `The ${step} plan now reaches Primary ${lv}, so the page set it to no AI tool.`); save();
+  rule.append(h('p', { class: 'say tip' }, 'The use of AI was set to “No AI tool”, because the plan now reaches Primary 1 to 3.'));
+}
+
 function planStep(stage, o) {
   const P = o.plan, live = h('div');
   if (P.status === 'approved') {
@@ -526,17 +577,19 @@ function planStep(stage, o) {
         aiBox({ prompt: P.pending ? revisePrompt(o.brief(), { [o.key]: cur(P).data }, P.pending.feedback) : o.brief(), draftNo: P.drafts.length + 1, read: READ[o.key],
           done: (data, changes) => { P.drafts.push({ data: data[o.key], at: now(), changes }); P.pending = null; o.onDraft?.(); note('ai', o.step, `Gemini wrote draft ${P.drafts.length} of the ${o.what}.`); save(); render(); } })));
     }
-    const d = cur(P), checks = o.checks(d.data), failed = checks.filter(c => !c[0]);
-    const judge = judgeBox({ approveText: `Approve the ${o.what}`, checks: o.humanChecks, blockers: checks.filter(c => !c[0] && c[1]).map(c => c[2]),
+    const d = cur(P), old = o.stale?.() || '', panel = h('div'), view = h('div', {}, o.view(d)), checks = () => o.checks(d.data), failed = () => checks().filter(c => !c[0]);
+    const judge = judgeBox({ approveText: `Approve the ${o.what}`, checks: o.humanChecks, blockers: () => [old, ...failed().filter(c => c[1]).map(c => c[2])].filter(Boolean),
       hint: 'Say what to change, point by point. Gemini is asked to act on every point and to change nothing else.',
-      onApprove: () => { if (d.edited) note('me', o.step, `You edited draft ${P.drafts.length} of the ${o.what} before approving it.`); P.status = 'approved'; P.by = S.who; P.at = now(); note('me', o.step, `You approved the ${o.what} “${d.data.title}” (draft ${P.drafts.length}).`); save(); render(true); },
+      onApprove: () => { if (d.edited) note('me', o.step, `You edited draft ${P.drafts.length} of the ${o.what} before approving it.`); P.status = 'approved'; o.onApprove?.(); P.by = S.who; P.at = now(); note('me', o.step, `You approved the ${o.what} “${d.data.title}” (draft ${P.drafts.length}).`); save(); render(true); },
       onBack: fb => { P.pending = { feedback: fb }; note('me', o.step, `You sent draft ${P.drafts.length} of the ${o.what} back: “${fb}”`); save(); render(); },
       onReject: why => { note('me', o.step, `You rejected the ${o.what} after ${P.drafts.length} draft${P.drafts.length > 1 ? 's' : ''}: “${why}”`); P.drafts = []; P.pending = null; save(); render(true); }, rejectText: 'Reject it and start again' });
+    // The checks follow the draft while the teacher types, without redrawing the draft itself.
+    const drawPanel = () => { panel.innerHTML = ''; add(panel, checksView(checks(), d.data, o.units(d.data), o.unitWord), failed().length ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { const fb = judge.querySelector('#fb'); fb.value = [fb.value.trim(), ...failed().map(c => c[2])].filter(Boolean).join('\n'); fb.focus(); } }, 'Put the failed checks into my feedback') : null); };
+    drawPanel(); view.addEventListener('input', () => { drawPanel(); judge.edited(); });
     live.append(
-      lane('ai', `2 · Gemini's draft of the ${o.what}`, draftHead(P, `the ${o.what}`), changesNote(P), o.stale?.() && h('p', { class: 'say tip' }, o.stale(), ' ', o.staleFix?.() && h('button', { class: 'btn small', type: 'button', onclick: () => { const fb = o.staleFix(); P.pending = { feedback: fb }; note('me', o.step, `You sent draft ${P.drafts.length} of the ${o.what} back: “${fb}”`); save(); render(); } }, 'Ask Gemini to change only that')),
-        h('p', { class: 'small' }, 'You can type in the draft to change its words. To change its structure, send it back with feedback.'), o.view(d)),
-      lane('me', '3 · Checks that this page ran', h('p', {}, 'The page checks the structure of the draft. It cannot check the maths or the fit to your pupils, and those are yours to judge.'), checksView(checks, d.data, o.units(d.data), o.unitWord),
-        failed.length ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { const fb = judge.querySelector('#fb'); fb.value = [fb.value.trim(), ...failed.map(c => c[2])].filter(Boolean).join('\n'); fb.focus(); } }, 'Put the failed checks into my feedback') : null),
+      lane('ai', `2 · Gemini's draft of the ${o.what}`, draftHead(P, `the ${o.what}`), changesNote(P), old && h('p', { class: 'say tip' }, old, ' ', o.staleFix?.() && h('button', { class: 'btn small', type: 'button', onclick: () => { const fb = o.staleFix(); P.pending = { feedback: fb }; note('me', o.step, `You sent draft ${P.drafts.length} of the ${o.what} back: “${fb}”`); save(); render(); } }, 'Ask Gemini to change only that')),
+        h('p', { class: 'small' }, 'You can type in the draft to change its words. To change its structure, send it back with feedback.'), view),
+      lane('me', '3 · Checks that this page ran', h('p', {}, 'The page checks the structure of the draft. It cannot check the maths or the fit to your pupils, and those are yours to judge.'), panel),
       lane('me', '4 · Judge the draft', judge));
   };
   stage.append(live);
@@ -553,11 +606,11 @@ function reopenButton(o) {
 
 /* The optional "next door" activity: the same question as pupils in another ASEAN country meet it, from that country's own site. */
 const SITES = {};
-const loadSite = c => (SITES[c] ||= fetch(`data/${c}.json?v=2`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete SITES[c]; throw e; }));
+const loadSite = c => (SITES[c] ||= fetch(`data/${c}.json?v=3`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete SITES[c]; throw e; }));
 async function twinOf(c, act) {
   const d = await loadSite(c), t = d.topics.find(x => x.id === act.id);
   if (!t) return { c, country: d.country, site: d.name, none: true };
-  const pages = await fetch(`data/q/${c}-${t.lv}.json?v=1`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const pages = await fetch(`data/q/${c}-${t.lv}.json?v=2`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const q = (pages[t.id] || []).find(x => x.id === act.q.id) || null;
   return { c, country: d.country, site: d.name, url: urlOf(c, t.id), title: t.title, story: t.story, q: q && { n: q.n, text: q.text, ...(q.art && { art: q.art }), ...(q.opts && { opts: q.opts }) }, same: !!q && q.text === act.q.text };
 }
@@ -570,7 +623,7 @@ function nextDoor(s, redo) {
     add(card, h('p', { class: 'small' }, h('b', {}, `${t.country}: `), h('a', { href: `../../math${t.c}/#/t/${act.id}`, target: '_blank', rel: 'noopener' }, `“${t.title}” on ${t.site}`)), h('p', {}, t.story),
       t.q && h('p', { class: 'q-text' }, h('b', {}, `Question ${t.q.n}: `), t.q.text), t.q?.opts && h('ol', { class: 'q-opts', type: 'A' }, t.q.opts.map(o => h('li', {}, o))),
       t.same && h('p', { class: 'say tip' }, `On ${t.site} this question is word for word the same as Singapore's, so there is little to compare. Try another country.`),
-      h('p', { class: 'small' }, 'This is the real page of that country\'s site, not something an AI wrote. Switch the country as often as you like.'));
+      h('p', { class: 'small' }, 'This question comes from that country\'s page on the Maths Thinkers sites. Gemini did not write it for this plan. Switch the country as often as you like.'));
   };
   const box = h('fieldset', { class: 'nextdoor' }, h('legend', {}, 'Optional: a “next door” activity'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: n.on, onchange: e => { n.on = e.target.checked; save(); redo(); } }), h('span', {}, 'Add one optional activity, first or last, on how pupils in another ASEAN country meet the same maths, for cultural appreciation')));
@@ -589,25 +642,27 @@ function stepLesson(stage) {
   const P = S.lesson, s = P.setup, key = S.acts.map(a => a.key + a.at).join();
   s.nd ||= { on: false, c: 'my', pos: 'last', act: 0, twin: null };
   if (s.nd.act >= S.acts.length) { s.nd.act = 0; s.nd.twin = null; }
+  const rule = h('div', {}, aiRule(s.lv)), madeFor = () => `${s.lv} ${s.ai} ${s.aiGoal}`;
   const nd = () => (s.nd.on && s.nd.twin && !s.nd.twin.none ? s.nd.twin : null);
   const basket = () => h('ol', { class: 'basket' }, S.acts.map((a, i) => h('li', {},
     h('div', {}, h('b', {}, `Q${i + 1} · ${a.how === 'enabled' ? `“${a.task.title}”` : `Question ${a.q.n} of “${a.title}”`}`), h('span', { class: 'small block' }, a.how === 'enabled' ? `Enabled with Gemini from question ${a.q.n} of “${a.title}” (Primary ${a.lv}), approved by ${a.by}` : `Primary ${a.lv}, used as it is, judged by you${a.asked ? ' with Gemini\'s opinion' : ''}`), partTags(a.parts)),
-    P.status !== 'approved' && h('button', { class: 'btn small ghost', type: 'button', 'aria-label': `Remove Q${i + 1}`, onclick: () => { note('me', 'lesson', `You removed Q${i + 1} from the lesson plan.`); S.acts.splice(i, 1); if (!S.acts.length) { S.lesson = null; S.step = 'pick'; } save(); render(true); } }, 'Remove'))));
+    P.status !== 'approved' && h('button', { class: 'btn small ghost', type: 'button', 'aria-label': `Remove Q${i + 1}`, onclick: () => { note('me', 'lesson', `You removed Q${i + 1} from the lesson plan.`); S.acts.splice(i, 1); if (s.nd.act === i) { s.nd.act = 0; s.nd.twin = null; } else if (s.nd.act > i) s.nd.act--; if (!S.acts.length) { S.lesson = null; S.step = 'pick'; } save(); render(true); } }, 'Remove'))));
   planStep(stage, { plan: P, key: 'lesson', step: 'lesson', what: 'lesson plan', unitWord: 'activity', next: 'cascade', nextText: 'Go on to the cascade plan',
     approvedNote: 'This is the lesson for your own class. The cascade plan takes it to more pupils.', reopenWarn: S.cascade?.drafts.length ? 'Tap again: the cascade plan will need a new draft' : '', onReopen: () => { if (S.cascade) { S.cascade.status = null; S.cascade.stale = true; } },
     intro: h('div', {}, h('h3', {}, 'The activities you approved'), basket(), h('p', { class: 'small' }, h('b', {}, 'The nine parts in this lesson: '), uncovered().length ? `${uncovered().length} of the parts you chose are not built yet. Add a question for them, or go on with a lesson that aims at fewer.` : 'every part you chose is built.'), coverageView(),
       P.status !== 'approved' && h('button', { class: 'btn small ghost', type: 'button', onclick: () => { S.step = 'pick'; save(); render(true); } }, 'Add another question')),
     setupTitle: 'Describe your class', setup: redraw => h('div', {}, h('div', { class: 'grid g3 tight' },
-      field('Level', input(s, 'lv', { number: true, options: [1, 2, 3, 4, 5, 6].map(n => [n, 'Primary ' + n]) }, redraw)), field('Class (no pupils\' names)', input(s, 'cls', { placeholder: 'For example: 4 Kindness' }, redraw)), field('Minutes', input(s, 'min', { type: 'number', min: 15, max: 120 }, redraw))),
+      field('Level', input(s, 'lv', { number: true, options: [1, 2, 3, 4, 5, 6].map(n => [n, 'Primary ' + n]) }, () => { fixAi(s, rule, s.lv, 'lesson'); redraw(); })), field('Class (no pupils\' names)', input(s, 'cls', { placeholder: 'For example: 4 Kindness' }, redraw)), field('Minutes', input(s, 'min', { type: 'number', min: 15, max: 120 }, redraw))),
       field('What pupils already know, and what they find hard (optional)', input(s, 'know', { rows: 2, placeholder: 'For example: they can add durations, but many stop after the first step.' }, redraw)),
-      field('AI in the lesson', input(s, 'ai', { options: AI_CHOICE }, redraw)), aiRule(s.lv),
+      field('AI in the lesson', input(s, 'ai', { options: AI_CHOICE }, redraw)), rule,
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.aiGoal, onchange: e => { s.aiGoal = e.target.checked; save(); redraw(); } }), h('span', {}, 'Include one learning outcome about AI, towards the AI Ready ASEAN outcomes')),
       nextDoor(s, () => render())),
     ready: () => (s.min < 15 ? 'Give the length of the lesson in minutes first.' : s.nd.on && !nd() ? 'Choose a country that has this page for the “next door” activity, or untick the activity.' : ''),
-    brief: () => lessonPrompt(SG, S.acts, { ...s, nd: nd() ? s.nd : null }), onDraft: () => { P.actsKey = key; P.ndKey = ndKey(s.nd); },
-    stale: () => (P.actsKey && P.actsKey !== key ? 'The approved activities changed after this draft was written. Send it back with feedback, or reject it and start again.'
+    brief: () => lessonPrompt(SG, S.acts, { ...s, nd: nd() ? s.nd : null }), onDraft: () => { P.actsKey = key; P.ndKey = ndKey(s.nd); P.madeFor = madeFor(); }, onApprove: () => { P.targets = [...S.targets]; },
+    stale: () => (P.actsKey && P.actsKey !== key ? 'The approved activities changed after this draft was written. It needs a new draft.'
+      : P.madeFor && P.madeFor !== madeFor() ? 'The level or the use of AI changed after this draft was written. It needs a new draft.'
       : (P.ndKey ?? '') !== ndKey(s.nd) ? `The “next door” activity ${ndKey(s.nd) ? `is now about ${s.nd.twin.country}, placed ${s.nd.pos}` : 'was taken out'}, and this draft was written before that.` : ''),
-    staleFix: () => (P.actsKey && P.actsKey !== key || (P.ndKey ?? '') === ndKey(s.nd) ? '' : ndKey(s.nd) ? `Change the optional “next door” activity, with its outcome and its assessment. It is now about ${s.nd.twin.country}, as described in the brief above, and it is placed ${s.nd.pos}. If the draft has no such activity, add it.` : 'Take out the optional “next door” activity, with its outcome and its assessment.'),
+    staleFix: () => (P.actsKey && P.actsKey !== key ? 'The approved activities changed. Use exactly the activities listed in the brief above, with their numbers there, and rewrite whatever used the earlier ones.' : P.madeFor && P.madeFor !== madeFor() ? `The lesson is now for Primary ${s.lv}. Follow the level and the rule on AI in the brief above, and change whatever does not fit them.` : (P.ndKey ?? '') === ndKey(s.nd) ? '' : ndKey(s.nd) ? `Change the optional “next door” activity, with its outcome and its assessment. It is now about ${s.nd.twin.country}, as described in the brief above, and it is placed ${s.nd.pos}. If the draft has no such activity, add it.` : 'Take out the optional “next door” activity, with its outcome and its assessment.'),
     view: d => lessonView(cur(P).data, d, S.acts), units: L => L.activities, checks: L => lessonChecks(L, s, S.acts),
     humanChecks: ['Each outcome is something I can see or hear from my pupils in this lesson.', 'The activities fit my pupils and the time, and the approved tasks and their answers are unchanged.', 'Each assessment will tell me who has attained the outcome and who has not.', 'The use of AI follows MOE\'s rule for this level and my school\'s rules. No pupil\'s name, work or mark goes into an AI tool.',
       ...(nd() ? [`What the plan says about ${nd().country} comes from its page, or I have checked it with a source or a person from there.`] : [])] });
@@ -617,66 +672,74 @@ function stepCascade(stage) {
   const L = cur(S.lesson).data, lv = S.lesson.setup.lv;
   S.cascade ||= { ...product(), status: null, setup: { who: 'teachers', levels: [lv], size: '', profile: '', min: 30, where: 'maths periods', weeks: 4, ai: lv <= 3 ? 'none' : 'screen' } };
   const P = S.cascade, s = P.setup;
+  s.taught ||= 'no'; s.saw ??= '';
+  const low = () => Math.min(...(s.levels.length ? s.levels : [lv])), rule = h('div', {}, aiRule(low())), madeFor = () => `${s.levels.join()} ${s.ai} ${s.who}`;
+  const L0 = S.lesson.setup.nd, twin = L0?.on && L0.twin?.q && L.activities.some(a => a.optional) ? L0.twin : null;
   planStep(stage, { plan: P, key: 'cascade', step: 'cascade', what: 'cascade plan', unitWord: 'session', next: 'pack', nextText: 'Go on to the final pack',
-    approvedNote: 'The final pack puts both plans and the record of who did what on one sheet.',
+    approvedNote: 'The final pack puts both plans, the tasks with their answers, and the record of who did what into one pack.',
     intro: h('div', {}, h('p', { class: 'lead' }, 'The lesson plan was for your own class. The cascade plan is for teacher leaders and student leaders to take it to the rest of the pupils. Gemini adapts the approved lesson to the pupils and leaders you describe.'),
       h('details', { class: 'peek' }, h('summary', {}, `The approved lesson plan: “${L.title}”`), lessonView(L, null, S.acts))),
     setupTitle: 'Describe who leads and who it must reach', setup: redraw => h('div', {},
+      field('Have you taught the lesson yet?', input(s, 'taught', { options: [['no', 'Not yet. This is a proposed rollout'], ['yes', 'Yes, to one class']] }, redraw)),
+      field('What you saw when you taught it (optional, no names)', input(s, 'saw', { rows: 2, placeholder: 'For example: 25 of 38 exit tickets were right, many added only the copying times, and the pair work took 5 minutes longer.' }, redraw)),
       field('Who leads the sessions', input(s, 'who', { options: Object.entries(LEADERS).map(([k, v]) => [k, v]) }, redraw)),
       h('div', { class: 'field' }, h('span', {}, 'Levels it must reach'), h('div', { class: 'snap', role: 'group', 'aria-label': 'Levels it must reach' }, [1, 2, 3, 4, 5, 6].map(n => h('button', { type: 'button', 'aria-pressed': String(s.levels.includes(n)), onclick: e => {
-        s.levels = s.levels.includes(n) ? s.levels.filter(x => x !== n) : [...s.levels, n].sort(); e.target.setAttribute('aria-pressed', String(s.levels.includes(n))); save(); redraw();
+        s.levels = s.levels.includes(n) ? s.levels.filter(x => x !== n) : [...s.levels, n].sort(); e.target.setAttribute('aria-pressed', String(s.levels.includes(n))); fixAi(s, rule, low(), 'cascade'); save(); redraw();
       } }, 'Primary ' + n)))),
       h('div', { class: 'grid g3 tight' }, field('How many classes or pupils', input(s, 'size', { placeholder: 'For example: 6 classes, about 230 pupils' }, redraw)), field('Minutes for each session', input(s, 'min', { type: 'number', min: 10, max: 120 }, redraw)), field('Finish within (weeks)', input(s, 'weeks', { type: 'number', min: 1, max: 40 }, redraw))),
       field('Where and when', input(s, 'where', { placeholder: 'For example: maths periods, assembly, a recess maths corner' }, redraw)),
       field('What these pupils are like (no names)', input(s, 'profile', { rows: 2, placeholder: 'For example: mixed readiness, a few read below level, some classes have had no lesson on queues.' }, redraw)),
-      field('AI in the sessions', input(s, 'ai', { options: AI_CHOICE }, redraw)), h('p', { class: 'small' }, 'Student leaders never operate an AI tool. The prompt tells Gemini so.')),
+      field('AI in the sessions', input(s, 'ai', { options: AI_CHOICE }, redraw)), rule, h('p', { class: 'small' }, 'Student leaders never operate an AI tool. The prompt tells Gemini so.')),
     ready: () => (!s.levels.length ? 'Choose at least one level that the plan must reach.' : s.min >= 10 ? '' : 'Give the length of a session in minutes first.'),
-    brief: () => cascadePrompt(SG, L, s), onDraft: () => { P.stale = false; },
-    stale: () => (P.stale ? 'The lesson plan was reopened after this draft was written. Send the draft back with feedback, or reject it and start again.' : ''),
+    brief: () => cascadePrompt(SG, L, s, S.acts, twin), onDraft: () => { P.stale = false; P.madeFor = madeFor(); },
+    stale: () => (P.stale ? 'The lesson plan was reopened after this draft was written. It needs a new draft.' : P.madeFor && P.madeFor !== madeFor() ? 'The levels, the leaders or the use of AI changed after this draft was written. It needs a new draft.' : ''),
+    staleFix: () => (P.stale ? 'The approved lesson plan changed. Follow the lesson plan and the approved tasks in the brief above, and change whatever no longer fits them.' : 'The levels, the leaders or the use of AI changed. Follow the brief above, and change whatever does not fit it.'),
     view: d => cascadeView(cur(P).data, d), units: C => C.sessions, checks: C => cascadeChecks(C, s),
     humanChecks: ['The plan fits the pupils that I described, and it is not a copy of my lesson.', 'A leader could run each session after the briefing, and I know who is ready to lead.', 'Each assessment is light enough for a leader to run, and someone keeps the evidence.', 'A teacher is in charge of every session. The safeguards and the use of AI follow MOE\'s and my school\'s rules.', 'My head of department or level head knows about the plan.'] });
 }
 
 /* ---------- step 6: the final pack ---------- */
-const whoTable = () => table(['Step', 'Gemini (AI) did', 'The teacher does, and answers for'], STEPS.map(([k, name], i) => h('tr', {}, h('th', {}, `${i + 1} · ${name}`), h('td', {}, WHO[k][0]), h('td', {}, WHO[k][1]))));
+const whoTable = (steps = STEPS) => table(['Step', 'Gemini (AI) did', 'The teacher does, and answers for'], steps.map(([k, name], i) => h('tr', {}, h('th', {}, `${i + 1} · ${name}`), h('td', {}, WHO[k][0]), h('td', {}, WHO[k][1]))));
 function packText() {
-  const L = cur(S.lesson).data, C = S.cascade?.status === 'approved' && cur(S.cascade).data, out = [];
+  const L = cur(S.lesson).data, C = S.cascade?.status === 'approved' && cur(S.cascade).data, out = [], aims = S.lesson.targets || S.targets;
   const outs = p => p.outcomes.map(o => `${o.id}. ${o.text} [${KIND[o.kind]}${o.parts.length ? ': ' + names(o.parts) : ''}]`);
   const tests = p => p.assessments.map(a => `${a.id} confirms ${a.outcome} (${a.when}). Pupils: ${a.task} Attained if: ${a.attained_if}${a.collected_by ? ` Evidence kept by: ${a.collected_by}` : ''} If not yet: ${a.if_not}`);
   out.push(`LESSON PLAN: ${L.title}`, `Primary ${S.lesson.setup.lv}${S.lesson.setup.cls ? ', ' + S.lesson.setup.cls : ''} · ${S.lesson.setup.min} minutes · approved by ${S.lesson.by}, ${day(S.lesson.at)}`, '', 'Learning outcomes', ...outs(L), '', 'Learning activities',
     ...L.activities.map(a => `${a.id} (${a.minutes} min, ${a.grouping}${a.optional ? ', optional' : ''}) ${a.title}${!a.optional && source(a, S.acts) ? ` [${source(a, S.acts)}]` : ''}. You: ${a.teacher_does} Pupils: ${a.pupils_do} Towards ${a.outcomes.join(', ')}. AI: ${a.ai_use || 'none'}.`), '', 'Assessments', ...tests(L), '', 'Prepare', ...L.materials.map(m => '- ' + m), `Support: ${L.support}`, `Stretch: ${L.stretch}`, '',
-    'The approved activities', ...S.acts.map((a, i) => `Q${i + 1}. ${a.how === 'enabled' ? `${a.task.title} (enabled with Gemini from question ${a.q.n} of "${a.title}", approved by ${a.by}). Task: ${a.task.for_pupils} Answer: ${a.task.answer}` : `Question ${a.q.n} of "${a.title}", as it is: ${a.q.text.replace(/\n/g, ' ')} Answer: ${a.q.ans}`} Builds: ${names(a.parts)}. ${urlOf('sg', a.id)}`));
-  out.push('', `The nine parts. Aimed at: ${names(S.targets)}. Built: ${Object.entries(coverage()).map(([k, v]) => `${PARTS[k][1].toLowerCase()} (${v.join(', ')})`).join('; ')}. Not built in this lesson: ${names(uncovered()) || 'none'}.`);
+    'TASKS FOR PUPILS', ...S.acts.flatMap((a, i) => { const t = taskOf(a); return [`Q${i + 1}. ${t.title}`, t.text, ...(t.art ? [`Drawing${t.from ? ' of the question it grew from' : ''}: ${t.art}`] : []), ...t.opts.map((x, n) => `${ABC[n]}. ${x}`), t.url, '']; }),
+    'ANSWERS AND WORKING, FOR THE TEACHER', ...S.acts.flatMap((a, i) => { const t = taskOf(a); return [`Q${i + 1}. ${t.title}. Builds: ${names(a.parts)}.${a.how === 'enabled' ? ` Enabled with Gemini from question ${a.q.n} of “${a.title}”, approved by ${a.by}.` : ' Used as it is.'}`, ...t.key.map(([k, v]) => `${k}:${v.length > 1 ? '\n' + v.map(x => '- ' + x).join('\n') : ' ' + v[0]}`), ...(t.from ? [`The question it grew from: ${t.from.text}${t.from.opts.length ? `\nChoices: ${t.from.opts.map((x, n) => `${ABC[n]}. ${x}`).join(' ')}` : ''}`] : []), '']; }));
+  out.push('', `The nine parts. Aimed at: ${names(aims)}. Built: ${Object.entries(coverage()).map(([k, v]) => `${PARTS[k][1].toLowerCase()} (${v.join(', ')})`).join('; ')}. Not built in this lesson: ${names(aims.filter(k => !coverage()[k])) || 'none'}.`);
   const n = S.lesson.setup.nd;
   if (n?.on && n.twin?.q && L.activities.some(a => a.optional)) out.push(`For the optional activity, the same question in ${n.twin.country} (${n.twin.url}): ${n.twin.q.text.replace(/\n/g, ' ')}${n.twin.q.opts ? ` Choices: ${n.twin.q.opts.join(' / ')}.` : ''}`);
   if (C) out.push('', '', `CASCADE PLAN: ${C.title}`, `${C.for_whom} · approved by ${S.cascade.by}, ${day(S.cascade.at)}`, '', 'What changed from the approved lesson', ...C.adaptations.map(a => `- ${a.change} Why: ${a.why}`), '', 'Learning outcomes', ...outs(C), '',
     `Briefing for the leaders (${C.leader_brief.minutes} minutes)`, ...C.leader_brief.steps.map((x, i) => `${i + 1}. ${x}`), 'A leader is ready when:', ...C.leader_brief.ready_when.map(x => '- ' + x), '',
     ...C.sessions.flatMap(x => [`${x.id} · ${x.title} · ${x.minutes} minutes · led by ${x.led_by} · towards ${x.outcomes.join(', ')}`, ...x.steps.map(y => `  ${y.minutes} min. Leader: ${y.leader_does} Pupils: ${y.pupils_do}`), '']),
     'Assessments', ...tests(C), '', 'Rollout', ...C.rollout.map(r => `${r.when}: ${r.what} (${r.who})`), '', 'Safeguards', ...C.safeguards.map(x => '- ' + x));
-  out.push('', '', 'WHO DID WHAT', ...STEPS.map(([k, name], i) => `${i + 1}. ${name}. Gemini (AI): ${WHO[k][0]} Teacher: ${WHO[k][1]}`), '', 'Record', ...S.log.map(l => `${day(l.at)} · ${l.by === 'ai' ? 'Gemini' : 'Teacher'} · ${l.text}`));
+  out.push('', '', 'WHO DID WHAT', ...STEPS.filter(([k]) => C || k !== 'cascade').map(([k, name], i) => `${i + 1}. ${name}. Gemini (AI): ${WHO[k][0]} Teacher: ${WHO[k][1]}`), '', 'Record', ...S.log.map(l => `${day(l.at)} · ${l.by === 'ai' ? 'Gemini' : 'Teacher'} · ${l.text}`));
   return out.join('\n');
 }
 function stepPack(stage) {
   const n = S.lesson.setup.nd, twin = n?.on && n.twin && !n.twin.none && cur(S.lesson).data.activities.some(a => a.optional) ? n.twin : null;
-  const L = cur(S.lesson).data, C = S.cascade?.status === 'approved' && cur(S.cascade).data, load = h('input', { type: 'file', accept: '.json,application/json', hidden: true }), out = h('p', { class: 'say', hidden: true, role: 'status' });
-  load.addEventListener('change', async () => { try { const got = JSON.parse(await load.files[0].text()); if (got.v !== 1 || !Array.isArray(got.acts)) throw 0; S = { ...blank(), ...got }; if (!Array.isArray(S.targets)) S.targets = Object.keys(PARTS); save(); render(true); } catch { tell(out, 'no', 'That file is not a plan saved from this page.'); } });
+  const L = cur(S.lesson).data, C = S.cascade?.status === 'approved' && cur(S.cascade).data;
   add(stage,
     h('div', { class: 'tool-row no-print' }, h('button', { class: 'btn', type: 'button', onclick: () => print() }, 'Print or save as PDF'), h('button', { class: 'btn ghost', type: 'button', onclick: e => copy(packText(), e.target) }, 'Copy as text'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })), download: 'lesson-and-cascade-plan.json' }); a.click(); URL.revokeObjectURL(a.href); } }, 'Save the plan as a file'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => load.click() }, 'Open a saved plan'), load),
-    out,
+      h('p', { class: 'small' }, 'To keep a copy that you can open again, use “Save my plan as a file” at the top of the page. That file also holds your working history, so share the PDF or the text with colleagues instead.')),
     !C && h('p', { class: 'note-box no-print' }, 'The cascade plan is not approved yet, so the pack has the lesson plan only. ', h('button', { class: 'linkish', type: 'button', onclick: () => { S.step = 'cascade'; save(); render(true); } }, 'Go to the cascade plan')),
     h('article', { class: 'pack' },
       h('p', { class: 'eyebrow dark' }, `Primary ${S.lesson.setup.lv}${S.lesson.setup.cls ? ' · ' + S.lesson.setup.cls : ''} · ${S.lesson.setup.min} minutes · Singapore`),
       h('h2', {}, 'Lesson plan'), h('p', { class: 'stamp' }, `Drafted by Gemini (draft ${S.lesson.drafts.length}${cur(S.lesson).edited ? ', edited by the teacher' : ''}). Approved by ${S.lesson.by}, ${day(S.lesson.at)}.`), lessonView(L, null, S.acts),
-      h('h3', {}, 'The nine parts in this lesson'), coverageView(),
-      h('h3', {}, 'The approved activities'), h('ol', { class: 'basket print' }, S.acts.map((a, i) => h('li', {}, h('div', {},
-        h('b', {}, `Q${i + 1} · ${a.how === 'enabled' ? a.task.title : `Question ${a.q.n} of “${a.title}”`}`), ' ', partTags(a.parts),
-        h('p', {}, a.how === 'enabled' ? a.task.for_pupils : a.q.text), h('p', {}, h('b', {}, 'Answer: '), a.how === 'enabled' ? a.task.answer : a.q.ans || a.q.sol.join(' ')),
-        h('p', { class: 'small' }, a.how === 'enabled' ? `Written by Gemini from question ${a.q.n} of “${a.title}”. Checked and approved by ${a.by}, ${day(a.at)}.` : `From SG Maths Thinkers, used as it is. Judged 21CC-enabled by ${a.by || 'the teacher'}, ${day(a.at)}${a.asked ? ', with Gemini\'s second opinion' : ', without Gemini\'s opinion'}.`))))),
+      h('h3', {}, 'The nine parts in this lesson'), coverageView({ ...S, targets: S.lesson.targets || S.targets }),
+      h('h3', { class: 'page-break' }, 'Tasks for pupils'), h('p', { class: 'small' }, 'There are no answers in this part, so it can be copied for pupils. A drawing is given in words here: open the page to see or print the drawing itself.'),
+      h('ol', { class: 'basket print' }, S.acts.map((a, i) => { const t = taskOf(a); return h('li', {}, h('div', {}, h('b', {}, `Q${i + 1} · ${t.title}`), h('p', {}, t.text),
+        t.art && h('p', {}, h('b', {}, t.from ? 'Drawing of the question it grew from: ' : 'Drawing: '), t.art), t.opts.length ? h('ol', { class: 'q-opts', type: 'A' }, t.opts.map(x => h('li', {}, x))) : null,
+        h('p', { class: 'small' }, h('a', { href: t.url }, t.url)))); })),
+      h('h3', { class: 'page-break' }, 'Answers and working, for the teacher'), h('ol', { class: 'basket print' }, S.acts.map((a, i) => { const t = taskOf(a); return h('li', {}, h('div', {},
+        h('b', {}, `Q${i + 1} · ${t.title}`), ' ', partTags(a.parts), t.key.map(([k, v]) => [h('p', {}, h('b', {}, k + ': '), v.length === 1 ? v[0] : ''), v.length > 1 ? bullets(v) : null]).flat(),
+        t.from && h('p', { class: 'small' }, h('b', {}, 'The question it grew from: '), t.from.text, t.from.opts.length ? ` Choices: ${t.from.opts.map((x, n) => `${ABC[n]}. ${x}`).join(' ')}` : ''),
+        h('p', { class: 'small' }, a.how === 'enabled' ? `Written by Gemini from question ${a.q.n} of “${a.title}”. Checked and approved by ${a.by}, ${day(a.at)}.` : `From SG Maths Thinkers, used as it is. Judged 21CC-enabled by ${a.by || 'the teacher'}, ${day(a.at)}${a.asked ? ', with Gemini\'s second opinion' : ', without Gemini\'s opinion'}.`))); })),
       twin && h('div', { class: 'twin-card' }, h('p', {}, h('b', {}, `For the optional activity: the same question in ${twin.country}. `), h('a', { href: twin.url }, `“${twin.title}” on ${twin.site}`)), h('p', {}, twin.story), twin.q && h('p', { class: 'q-text' }, h('b', {}, `Question ${twin.q.n}: `), twin.q.text), twin.q?.opts && h('ol', { class: 'q-opts', type: 'A' }, twin.q.opts.map(o => h('li', {}, o)))),
       C && h('h2', { class: 'page-break' }, 'Cascade plan'), C && h('p', { class: 'stamp' }, `Adapted by Gemini from the approved lesson (draft ${S.cascade.drafts.length}${cur(S.cascade).edited ? ', edited by the teacher' : ''}). Approved by ${S.cascade.by}, ${day(S.cascade.at)}.`), C && cascadeView(C, null),
-      h('h2', { class: 'page-break' }, 'Who did what'), h('p', {}, 'Gemini drafted. The teacher judged every draft, and answers for the plan.'), whoTable(),
+      h('h2', { class: 'page-break' }, 'Who did what'), h('p', {}, 'Gemini drafted. The teacher judged every draft, and answers for the plan.'), whoTable(STEPS.filter(([k]) => C || k !== 'cascade')),
       h('h3', {}, 'The record'), table(['When', 'Who', 'What'], S.log.map(l => h('tr', { class: l.by }, h('td', {}, day(l.at)), h('th', {}, l.by === 'ai' ? 'Gemini' : 'Teacher'), h('td', {}, l.text)))),
       h('div', { class: 'sign' }, h('p', {}, `Teacher: ${S.lesson.by}`, h('span', {}, 'Signature and date')), h('p', {}, 'Head of department or level head', h('span', {}, 'Signature and date')))));
 }
@@ -727,7 +790,7 @@ const SCREENS = [
     draw: T => { const s = T.ls, w = s.nd.twin;
       return [lane('me', 'The class', bullets([`Primary ${s.lv}, one lesson of ${s.min} minutes.`, `What pupils know: ${s.know}`, 'AI in the lesson: the teacher shows an AI tool on the class screen, and only the teacher types.'])),
         lane('me', `Optional activity: the same question in ${w.country}`, h('div', { class: 'twin-card' }, h('p', { class: 'small' }, h('a', { href: `../../math${w.c}/#/t/${T.t.id}`, target: '_blank', rel: 'noopener' }, `“${w.title}” on ${w.site}`)), h('p', { class: 'q-text' }, h('b', {}, `Question ${w.q.n}: `), w.q.text)),
-          h('p', { class: 'small' }, 'This is the real page of that country\'s site, not something an AI wrote. The teacher can switch to any other ASEAN country, as often as they like.'))]; },
+          h('p', { class: 'small' }, 'This question comes from that country\'s page on the Maths Thinkers sites. Gemini did not write it for this plan. The teacher can switch to any other ASEAN country, as often as they like.'))]; },
     decides: T => `a ${T.ls.min}-minute lesson for Primary ${T.ls.lv}, with the optional activity about ${T.ls.nd.twin.country} placed last.` },
   { step: 'lesson', main: true, title: 'The lesson plan: Gemini drafts it, and the page checks it',
     say: 'This is the lesson plan for the teacher\'s own class. It has learning outcomes, activities that reach them, and assessments that confirm them. Under the plan, the page checks that every outcome has both.',
@@ -742,7 +805,7 @@ const SCREENS = [
       lane('me', 'Checks that the page ran', checksView(cascadeChecks(T.C, T.cs), T.C, T.C.sessions, 'session', true))],
     decides: () => 'approve the cascade plan, after checking that a leader could run each session and that a teacher is in charge of every one.' },
   { step: 'pack', title: 'The final pack, and who did what',
-    say: 'The pack puts both plans on one sheet to print and sign, with a dated record of every draft and every decision. Gemini drafted. The teacher judged every draft, and answers for the plan.',
+    say: 'The pack puts both plans, and the tasks with their answers, together to print and sign, with a dated record of every draft and every decision. Gemini drafted. The teacher judged every draft, and answers for the plan.',
     draw: () => [h('div', { class: 'tool-row' }, h('button', { class: 'btn small ghost', type: 'button', onclick: () => jump('lesson') }, 'See the lesson plan again'), h('button', { class: 'btn small ghost', type: 'button', onclick: () => jump('cascade') }, 'See the cascade plan again')), whoTable()],
     decides: () => 'sign the pack, share it with the head of department, and teach the lesson.' },
 ];
@@ -784,12 +847,25 @@ function endTour() {
 /* ---------- the page ---------- */
 const open = k => ({ pick: true, assess: !!S.pick, enable: !!S.pick?.en, lesson: S.acts.length > 0, cascade: S.lesson?.status === 'approved', pack: S.lesson?.status === 'approved' })[k];
 const doneStep = k => ({ pick: !!S.pick || S.acts.length > 0, assess: !!S.pick?.decided || S.acts.length > 0, enable: S.acts.some(a => a.how === 'enabled'), lesson: S.lesson?.status === 'approved', cascade: S.cascade?.status === 'approved', pack: false })[k];
+/** Reads a saved plan without touching the current one. It draws every step of it out of sight first, so a file with a missing piece is refused. */
+function readPlan(text) {
+  const got = JSON.parse(text), obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  if (!obj(got) || got.v !== 1 || !Array.isArray(got.acts) || !Array.isArray(got.log ?? []) || !Array.isArray(got.targets ?? [])) throw new Error('not a plan');
+  const next = { ...blank(), ...got }, twin = next.lesson?.setup?.nd?.twin;
+  next.targets = next.targets.filter(k => PARTS[k]); if (!next.targets.length) next.targets = Object.keys(PARTS);
+  if (!STEPS.some(([k]) => k === next.step) || !next.log.every(l => obj(l) && !Number.isNaN(Date.parse(l.at)))) throw new Error('not a plan');
+  if (!next.acts.every(a => obj(a) && obj(a.q) && a.q.text && a.id && a.lv && Array.isArray(a.parts) && a.parts.every(k => PARTS[k]) && (a.how !== 'enabled' || a.task?.for_pupils))) throw new Error('an activity is not complete');
+  if (twin?.url && !/^https:\/\/computing\.sg\//.test(twin.url)) throw new Error('a link does not belong here');
+  const now_ = S, copyOf = JSON.stringify(next);
+  try { S = JSON.parse(copyOf); trial = true; for (const [k] of STEPS) if (k !== 'pick' && open(k)) DRAW[k](h('div')); if (open('pack')) packText(); } finally { S = now_; trial = false; }
+  return JSON.parse(copyOf);
+}
 const DRAW = { pick: stepPick, assess: stepAssess, enable: stepEnable, lesson: stepLesson, cascade: stepCascade, pack: stepPack };
 
 /** On a phone the six steps scroll sideways, so bring the current one into view. */
 const centre = steps => { const c = steps.querySelector('[aria-current]'); if (c) steps.scrollLeft = c.offsetLeft - (steps.clientWidth - c.offsetWidth) / 2; };
 function render(top) {
-  $('example-on').hidden = !TOUR;
+  $('example-on').hidden = !TOUR; showSaved();
   if (TOUR) return renderTour(top);
   if (!open(S.step)) S.step = 'pick';
   const steps = $('steps'), stage = $('stage'), i = STEPS.findIndex(s => s[0] === S.step);
@@ -810,6 +886,18 @@ function armed(btn, warn, act) {
 }
 $('example').addEventListener('click', startTour);
 $('leave').addEventListener('click', endTour);
+$('keep').addEventListener('click', () => { save(); const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })), download: 'lesson-and-cascade-plan.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+$('open').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async e => {
+  const file = e.target.files[0], out = $('start-out'); if (!file) return;
+  try {
+    const next = readPlan(await file.text()), old = S, had = !!(old.pick || old.acts.length);
+    TOUR = null; S = next; save(); render(true);
+    tell(out, 'ok', had ? 'The saved plan is open. The plan you had here was put aside. ' : 'The saved plan is open. ');
+    if (had) out.append(h('button', { class: 'linkish', type: 'button', onclick: () => { S = old; save(); render(true); out.hidden = true; } }, 'Go back to the plan I had'));
+  } catch { tell(out, 'no', 'That file is not a complete plan saved from this page, so it was not opened. Your plan here has not changed.'); }
+  e.target.value = '';
+});
 armed($('fresh'), 'Tap again: this clears the plan you have started', () => { TOUR = null; S = blank(); save(); render(true); });
 addEventListener('keydown', e => {
   if (!TOUR || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], .scroll')) return;

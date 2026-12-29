@@ -159,7 +159,7 @@ const AI_RULE = {
   screen: 'I may show an AI tool on the class screen and type myself. No pupil logs in or types, and no pupil\'s name, work or mark is typed in.',
 };
 const activityBlock = (a, i) => `Q${i + 1}. ${a.how === 'enabled' ? `A task that I approved, built on question ${a.q.n} of "${a.title}"` : `Question ${a.q.n} of "${a.title}", used as it is`} (${a.year} ${a.lv}). It builds: ${names(a.parts)}.
-${a.how === 'enabled' ? `Task for pupils: ${a.task.for_pupils}\nAnswer: ${a.task.answer}${a.task.listen_for ? `\nListen for: ${a.task.listen_for}` : ''}\nThe question it grew from: ${a.q.text.replace(/\n/g, ' ')}` : `Question: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}${a.q.opts ? ` Choices: ${a.q.opts.join(' / ')}.` : ''}\nAnswer: ${a.q.ans || a.q.sol.join(' ')}`}`;
+${a.how === 'enabled' ? `Task for pupils: ${a.task.for_pupils}\nAnswer: ${a.task.answer}${a.task.working?.length ? `\nWorking: ${a.task.working.join(' ')}` : ''}${a.task.good_answer_has?.length ? `\nA good answer has: ${a.task.good_answer_has.join('; ')}` : ''}${a.task.listen_for ? `\nListen for: ${a.task.listen_for}` : ''}\nThe question it grew from: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}` : `Question: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}${a.q.opts ? ` Choices: ${a.q.opts.join(' / ')}.` : ''}\nAnswer: ${a.q.ans || a.q.sol.join(' ')}${a.q.list?.length ? `\nA good answer has: ${a.q.list.join('; ')}` : ''}`}`;
 
 const OUTCOME_RULES = `- Learning outcomes: three to five. Each starts with "Pupils can", then a verb for something I can see or hear (such as explain, show, compare, check, decide, justify, make), then the maths, then how. Do not use understand, know, learn, appreciate or be aware of. Write at least one outcome for the maths and one for`;
 const PLAN_KEYS = `"outcomes": [{ "id": "LO1", "text": "Pupils can ...", "kind": "maths, 21cc or ai", "parts": ["part names, for a 21cc outcome"] }]`;
@@ -212,14 +212,19 @@ export const LEADERS = {
   students: 'Student leaders: older pupils, such as Primary 5 and 6 maths leaders, who lead small groups. A teacher is in the room.',
   both: 'Teacher leaders run each session, and student leaders lead the small groups in it.',
 };
-export const cascadePrompt = (d, lesson, s) => `${ROLE(d)}
+/** `acts` are the approved activities, which the lesson plan names only as Q1, Q2 and so on. `twin` is the question of the optional activity. */
+export const cascadePrompt = (d, lesson, s, acts, twin) => `${ROLE(d)}
 
 TASK
-Adapt the lesson plan below into a cascade plan. I taught the lesson to one class and it is approved. Now leaders will take it to many more pupils. Tailor it to those pupils. Do not only copy it.
+Adapt the lesson plan below into a cascade plan. ${s.taught === 'yes' ? 'The lesson is approved, and I have taught it to one class.' : 'The lesson is approved for planning, but I have not taught it yet. Do not write as if I had. In "unsure", list what I should check when I teach it first.'} Leaders will then take it to many more pupils. Tailor it to those pupils. Do not only copy it.
 
 THE APPROVED LESSON PLAN
 ${JSON.stringify(lesson)}
 
+THE APPROVED TASKS, WITH THEIR ANSWERS
+The lesson plan names them as Q1, Q2 and so on.
+${acts.map(activityBlock).join('\n\n')}${twin ? `\n\nThe question of the optional activity, from ${twin.site} (${twin.country}): ${twin.q.text.replace(/\n/g, ' ')}${twin.q.art ? ` (Drawing: ${twin.q.art})` : ''}${twin.q.opts ? ` Choices: ${twin.q.opts.join(' / ')}.` : ''}` : ''}
+${s.taught === 'yes' && s.saw ? `\nWHAT I SAW WHEN I TAUGHT IT\n${s.saw}\n` : ''}
 WHO LEADS
 ${LEADERS[s.who]}
 
@@ -231,7 +236,7 @@ AI in the sessions: ${AI_RULE[s.ai]} Student leaders never operate an AI tool.
 
 WHAT THE PLAN MUST HAVE
 - If the approved lesson has an optional activity about another country, keep it optional, and keep what it says about that country unchanged.
-- "adaptations": what you changed from the approved lesson for these pupils and these leaders, and why. Keep the approved tasks and their answers correct. If you change a number for a younger or older level, work out the new answer and say so.
+- "adaptations": what you changed from the approved lesson for these pupils and these leaders, and why. If you change a task, name it (Q1, Q2 ...). Keep the approved tasks and their answers correct. If you change a number for a younger or older level, work out the new answer and say so.
 - A briefing for the leaders: what happens in it, and what a leader can do at the end of it, so that I know who is ready to lead.
 ${OUTCOME_RULES} every part that the approved lesson builds.
 - Sessions: each one says who leads it, and what the leader does and what pupils do, step by step, with minutes that add up to the session. Every outcome needs at least one session.

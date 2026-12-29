@@ -64,7 +64,7 @@ function question(q, i, label) {
   const art = typeof q.art === 'function' ? q.art() : q.art;
   const text = [plain(q.prompt), q.type === 'compare' && (q.pairs || []).map(([a, b]) => `${plain(a)} ___ ${plain(b)}`).join('\n'), q.type === 'blanks' && q.template && gaps(q.template)].filter(Boolean).join('\n');
   return {
-    id: q.id, n: i + 1, lv: q.level || 1, type: q.type, text, ...(art && { art: plain(art).replace(/^\[Drawing: |\]$/g, '') }),
+    id: q.id, n: i + 1, lv: q.level || 1, type: q.type, text, ...(art && { art: plain(art).replace(/\] ?Read this graph as a table\n(\| )?/g, '\nAs a table: ').replace(/\]\s*\[Drawing: /g, '\n').replace(/^\[Drawing: |\]$/g, '') }),
     ...(q.options && { opts: q.options.map(plain) }), ans: answerOf(q), sol: [].concat(q.solution || []).map(plain),
     ...(q.checklist && { list: q.checklist.map(plain) }), ...(label && { think: label }),
   };

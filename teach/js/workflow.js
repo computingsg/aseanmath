@@ -8,7 +8,8 @@ import { GROUPS, KINDS, PARTS, PART_OF, COUNTRIES } from './kinds.js?v=2';
 import { h, copy } from './widgets.js';
 import { get, set } from './store.js';
 import { DIFFICULTY, LEADERS, checkPrompt, ideasPrompt, taskPrompt, lessonPrompt, cascadePrompt, revisePrompt, urlOf } from './wfprompts.js?v=3';
-import { EXAMPLES } from './wfexample.js?v=4';
+import { EXAMPLES } from './wfexample.js?v=5';
+import { packHTML, copyRich, wordFile, fileName } from './wfexport.js?v=1';
 
 const $ = id => document.getElementById(id);
 const SG = { code: 'sg', country: 'Singapore', name: 'SG Maths Thinkers', year: 'Primary' };
@@ -550,6 +551,9 @@ const DRAFT = {
     stale: () => (P.stale ? 'The lesson plan was reopened after this draft was written, so it needs a new draft.' : P.madeFor && P.madeFor !== reachSig() ? 'You changed the leaders, the levels or the use of AI after this draft was written, so it needs a new draft.' : ''), onDraft: () => { P.stale = false; P.madeFor = reachSig(); } }; },
 };
 function drawDraftAi(stage, o) {
+  if (DEMO) { const n = V.draft ?? 0;
+    return void add(stage, o.top, jobs(o.ai, o.me), V.fb && h('p', { class: 'say tip' }, h('b', {}, 'The feedback goes with the prompt: '), V.fb),
+      h('p', { class: 'say ok' }, h('b', {}, `Gemini's reply is in. `), 'It is on the next screen.'), aiBox({ prompt: n ? revisePrompt(o.brief(), o.P.drafts[n - 1].data, V.fb) : o.brief(), draftNo: n + 1, read: o.read, done: () => {} })); }
   const P = o.P, redo = P.pending, stale = o.stale?.() || '', have = P.drafts.length > 0 && !redo;
   add(stage, o.top, jobs(o.ai, o.me),
     redo && h('p', { class: 'say tip' }, h('b', {}, 'Your feedback goes with the prompt: '), redo.feedback),
@@ -723,12 +727,25 @@ function drawPack(stage) {
   const n = S.lesson.setup.nd, L = cur(S.lesson).data, C = S.cascade?.status === 'approved' && cur(S.cascade).data, who = S.who || 'the teacher';
   const twin = n?.on && n.twin && !n.twin.none && L.activities.some(a => a.optional) ? n.twin : null;
   const out = h('p', { class: 'say', hidden: true, role: 'status' });
+  const took = h('p', { class: 'say ok', hidden: true, role: 'status' });
+  const sign = name => { S.who = name; for (const v of [S.lesson, S.cascade, ...S.acts]) if (v?.by) v.by = name || 'the teacher'; save(); render(); };
   let armed = false;
   add(stage,
     h('div', { class: 'no-print' }, h('div', { class: 'field' }, h('label', { for: 'who' }, 'Your name, for the printed plan (kept in this browser only)'), h('input', { type: 'text', id: 'who', value: S.who, autocomplete: 'off', placeholder: 'For example: Mdm Tan', onchange: e => sign(e.target.value.trim()) })),
-      h('div', { class: 'tool-row' }, h('button', { class: 'btn', type: 'button', 'data-live': '', onclick: () => print() }, 'Print or save as PDF'), h('button', { class: 'btn ghost', type: 'button', 'data-live': '', onclick: e => copy(packText(), e.target) }, 'Copy as text'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: saveFile }, 'Save the plan as a file'), h('button', { class: 'btn ghost', type: 'button', onclick: () => openFile(out) }, 'Open a saved plan'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: e => { if (!armed) { armed = true; e.target.textContent = 'Tap again: this clears the plan'; return; } S = blank(); HOME = true; save(); render(true); } }, 'Start a new plan')), out,
+      h('h3', {}, 'Take the plans away for your last changes'),
+      h('div', { class: 'tool-row' },
+        h('button', { class: 'btn', type: 'button', 'data-live': '', onclick: async () => {
+          try { await copyRich(packHTML(stage.querySelector('.pack')), packText()); took.hidden = false; took.replaceChildren(h('b', {}, '✓ Copied, with its headings and tables. '), 'Now ', h('a', { href: 'https://docs.google.com/document/create', target: '_blank', rel: 'noopener' }, 'open a new Google Doc'), ' and paste (Ctrl+V, or ⌘V on a Mac). It also pastes into Word.'); }
+          catch { tell(out, 'no', 'This browser did not allow the copy. Use “Download for Word” instead: Google Docs opens that file too.'); }
+        } }, 'Copy for Google Docs'),
+        h('button', { class: 'btn ghost', type: 'button', 'data-live': '', onclick: () => { const a = h('a', { href: URL.createObjectURL(wordFile(packHTML(stage.querySelector('.pack')), L.title)), download: fileName(L.title) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          took.hidden = false; took.replaceChildren(h('b', {}, '✓ Downloaded. '), 'Open the file in Word. In Google Docs, choose File, then Open, then Upload.'); } }, 'Download for Word'),
+        h('button', { class: 'btn ghost', type: 'button', 'data-live': '', onclick: () => print() }, 'Print or save as PDF')),
+      took, h('p', { class: 'small' }, 'In Google Docs or Word the plan is yours to change. This page does not see those changes, so the record at the end describes the plan as you approved it here.'),
+      h('details', { class: 'peek' }, h('summary', {}, 'More: plain text, keep the plan to continue later, start again'), h('div', { class: 'tool-row' },
+        h('button', { class: 'btn small ghost', type: 'button', 'data-live': '', onclick: e => copy(packText(), e.target) }, 'Copy as text'),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: saveFile }, 'Save the plan as a file'), h('button', { class: 'btn small ghost', type: 'button', onclick: () => openFile(out) }, 'Open a saved plan'),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: e => { if (!armed) { armed = true; e.target.textContent = 'Tap again: this clears the plan'; return; } S = blank(); HOME = true; save(); render(true); } }, 'Start a new plan'))), out,
       !C && h('p', { class: 'note-box' }, 'There is no approved cascade plan, so the pack has the lesson plan only. ', !DEMO && h('button', { class: 'linkish', type: 'button', onclick: () => go('reach') }, 'Go to the cascade plan'))),
     h('article', { class: 'pack' },
       h('p', { class: 'eyebrow dark' }, `Primary ${S.lesson.setup.lv} · ${S.lesson.setup.min} minutes · Singapore`),
@@ -782,11 +799,13 @@ const WAIT = {
   'cascade-ai': () => (inHand(S.cascade) && !DRAFT.cascade().stale() ? '' : 'Paste Gemini\'s reply to go on.'), 'cascade-me': () => (S.cascade.status === 'approved' ? '' : 'Approve the cascade plan to go on.'),
 };
 function go(at) { S.at = at; HOME = false; $('opened').hidden = true; save(); render(true); }
+const judgedText = p => { const y = yes(p), partly = Object.keys(PARTS).filter(k => p.mine[k] === 'p'), differ = Object.keys(PARTS).filter(k => p.mine[k] !== p.ai.parts[k].verdict);
+  return `You judged question ${p.q.n} of “${S.topic.title}”: ${y.length ? `it builds ${names(y)}` : 'it builds none of the nine E21CC as it is'}${partly.length ? `; partly ${names(partly)}` : ''}. ${differ.length ? `You changed Gemini's verdict on ${names(differ)}.` : 'You agreed with Gemini on all nine.'} You chose to ${p.route === 'asis' ? 'use it as it is' : 'improve it'}.`; };
 function next() {
   const p = S.pick;
   if (S.at === 'check-me') {   // Next settles the teacher's judgement of the question
     const y = yes(p), partly = Object.keys(PARTS).filter(k => p.mine[k] === 'p'), differ = Object.keys(PARTS).filter(k => p.mine[k] !== p.ai.parts[k].verdict), mark = p.route + JSON.stringify(p.mine);
-    if (p.judged !== mark) { p.judged = mark; note('me', 'check', `You judged question ${p.q.n} of “${S.topic.title}”: ${y.length ? `it builds ${names(y)}` : 'it builds none of the nine E21CC as it is'}${partly.length ? `; partly ${names(partly)}` : ''}. ${differ.length ? `You changed Gemini's verdict on ${names(differ)}.` : 'You agreed with Gemini on all nine.'} You chose to ${p.route === 'asis' ? 'use it as it is' : 'improve it'}.`); }
+    if (p.judged !== mark) { p.judged = mark; note('me', 'check', judgedText(p)); }
     if (p.route === 'asis') return addActivity(p, 'as-is', y);
     p.en ||= { targets: aims(p), sets: [], idea: null, task: product() };
   }
@@ -859,26 +878,28 @@ async function startDemo(n) {
     S = st;   // the helpers below read the plan in hand
     try {
       p.ai = READ.check(E.check); p.mine = { ...Object.fromEntries(Object.keys(PARTS).map(k => [k, p.ai.parts[k].verdict])), ...E.mine }; p.route = E.route;
-      rec('me', 'choose', `Chose question ${q.n} of “${t.title}” (Primary ${t.lv}).`); rec('ai', 'check', 'Gemini judged the question against the nine E21CC, and suggested three ideas.');
-      rec('me', 'check', `Judged the question${Object.keys(E.mine || {}).length ? `, and changed Gemini's verdict on ${names(Object.keys(E.mine))}` : ', and agreed with Gemini on all nine'}. Chose to ${E.route === 'asis' ? 'use it as it is' : 'improve it'}.`);
+      rec('ai', 'check', `Gemini judged question ${q.n} of “${t.title}” against the nine E21CC, and suggested ${p.ai.ideas.length} ideas.`); rec('me', 'check', judgedText(p));
       let act;
       if (E.route === 'improve') {
         const drafts = E.task.map(x => ({ data: READ.task(x), at, changes: arr(x.changes).map(str) })), idea = { ...p.ai.ideas[E.idea], n: E.idea }, task = drafts.at(-1).data.task;
         p.en = { targets: idea.parts, sets: [], idea, task: { drafts, pending: null } };
-        rec('me', 'improve', `Chose the idea “${idea.title}”.`);
-        drafts.forEach((x, i) => { rec('ai', 'improve', `Gemini wrote draft ${i + 1} of the task.`); rec('me', 'improve', i < drafts.length - 1 ? `Sent draft ${i + 1} back: “${E.feedback}”` : `Worked out the answer, and approved draft ${i + 1}.`); });
+        rec('me', 'improve', `You chose the idea “${idea.title}”.`);
+        drafts.forEach((x, i) => { rec('ai', 'improve', `Gemini wrote draft ${i + 1} of the task “${x.data.task.title}”.`); rec('me', 'improve', i < drafts.length - 1 ? `You sent draft ${i + 1} of the task back: “${E.feedback}”` : `You approved the task “${task.title}”. It went into the lesson.`); });
         act = activity(st.topic, q, 'enabled', task.parts, task, true);
-      } else act = activity(st.topic, q, 'as-is', yes(p), null, true);
+      } else { act = activity(st.topic, q, 'as-is', yes(p), null, true); rec('me', 'check', `You put question ${q.n} of “${t.title}” into the lesson as it is.`); }
       st.pick = p; st.acts = [act];
       const nd = E.lessonSetup.nd, twin = nd.on ? await twinOf(nd.c, act) : null;
       st.lesson = { drafts: [{ data: READ.lesson(E.lesson).lesson, at, changes: [] }], pending: null, status: 'approved', by: E.teacher, at, setup: { ...E.lessonSetup, nd: { ...nd, twin } } };
       st.cascade = { drafts: [{ data: READ.cascade(E.cascade).cascade, at, changes: [] }], pending: null, status: 'approved', by: E.teacher, at, setup: { ...E.cascadeSetup } };
-      rec('ai', 'lesson', 'Gemini drafted the lesson plan.'); rec('me', 'lesson', 'Checked the lesson plan and approved it.'); rec('ai', 'cascade', 'Gemini adapted the lesson into a cascade plan.'); rec('me', 'cascade', 'Checked the cascade plan and approved it.');
+      for (const [k, what] of [['lesson', 'lesson plan'], ['cascade', 'cascade plan']]) { const title = st[k].drafts[0].data.title; rec('ai', k, `Gemini wrote draft 1 of the ${what} “${title}”.`); rec('me', k, `You approved the ${what} “${title}” (draft 1).`); }
       st.log = log;
-      const improve = E.route === 'improve' ? ['idea', ...E.task.map((x, i) => ({ at: 'task-me', draft: i, decision: i < E.task.length - 1 ? ['back', E.feedback] : ['approve'], slip: i < E.task.length - 1 ? E.slip : null }))] : [];
+      const improve = E.route === 'improve' ? ['idea', ...E.task.flatMap((x, i) => [{ at: 'task-ai', draft: i, fb: i ? E.feedback : null }, { at: 'task-me', draft: i, decision: i < E.task.length - 1 ? ['back', E.feedback] : ['approve'], slip: i < E.task.length - 1 ? E.slip : null }])] : [];
+      const who = E.teacher, more = { 'task-ai': [`${who} copies the next prompt into Gemini. It carries the idea that was chosen, and Gemini writes it as a task for pupils.`, 'The prompt for draft 2 carries the feedback. Gemini writes the task again, and says what it changed.'],
+        'lesson-ai': `${who} copies the next prompt into Gemini. It carries the question and the details of the class, and Gemini drafts the lesson plan.`, 'cascade-ai': `${who} copies the last prompt into Gemini. It carries the approved lesson and the details of the other classes, and Gemini adapts the lesson for them.`,
+        nextdoor: `${who} leaves the optional look at a neighbour country out this time. The lesson works without it.` };
       const seen = {};
-      const list = [E.entry !== 'topic' && E.entry, 'topic', 'question', 'check-ai', 'check-me', ...improve, 'class', nd.on && 'nextdoor', { at: 'lesson-me', draft: 0, decision: ['approve'] }, 'reach', { at: 'cascade-me', draft: 0, decision: ['approve'] }, 'pack']
-        .filter(Boolean).map(x => (typeof x === 'string' ? { at: x } : x)).map(x => { const s = E.says[x.at], i = seen[x.at] = (seen[x.at] ?? -1) + 1; return { ...x, say: Array.isArray(s) ? s[i] : s }; });
+      const list = [E.entry !== 'topic' && E.entry, 'topic', 'question', 'check-ai', 'check-me', ...improve, 'class', 'nextdoor', { at: 'lesson-ai', draft: 0 }, { at: 'lesson-me', draft: 0, decision: ['approve'] }, 'reach', { at: 'cascade-ai', draft: 0 }, { at: 'cascade-me', draft: 0, decision: ['approve'] }, 'pack']
+        .filter(Boolean).map(x => (typeof x === 'string' ? { at: x } : x)).map(x => { const s = E.says[x.at] ?? more[x.at], i = seen[x.at] = (seen[x.at] ?? -1) + 1; return { ...x, say: Array.isArray(s) ? s[i] : s }; });
       DEMO = { n, i: 0, list, mine };
     } catch (e) { S = mine; throw e; }
     render(true);

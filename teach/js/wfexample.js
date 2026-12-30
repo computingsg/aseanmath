@@ -266,7 +266,7 @@ const SECOND = {
     'lesson-me': 'Gemini drafted the lesson plan around the question. The page checked that every outcome has an activity and an assessment. He reads it and approves.',
     reach: 'Now the cascade plan, for the other four Primary 5 classes. Their own teachers will lead it.',
     'cascade-me': 'Gemini turned his 60-minute lesson into two shorter sessions, and says what it changed and why. He checks it and approves.',
-    pack: 'Both plans are ready to print, with a record of what Gemini did and what he decided.',
+    pack: 'Both plans are ready, with a record of what Gemini did and what he decided. He can copy them into a Google Doc or Word for his last changes. Try the buttons.',
   },
 };
 
@@ -392,7 +392,7 @@ const THIRD = {
     'lesson-me': 'Gemini drafted the lesson plan. The page checked that every outcome has an activity and an assessment. She reads it and approves.',
     reach: 'Now the cascade plan, for all seven Primary 2 classes. Primary 5 maths leaders will lead small groups, with a teacher in the room.',
     'cascade-me': 'Gemini adapted the lesson for young pupils and student leaders, and says what it changed and why. She checks it and approves.',
-    pack: 'Both plans are ready to print, with a record of what Gemini did and what she decided.',
+    pack: 'Both plans are ready, with a record of what Gemini did and what she decided. She can copy them into a Google Doc or Word for her last changes. Try the buttons.',
   },
 };
 
@@ -410,7 +410,7 @@ export const EXAMPLES = [
       'lesson-me': 'Gemini drafted the lesson plan. The page checked that every outcome has an activity and an assessment. She reads it and approves.',
       reach: 'Now the cascade plan, for all six Primary 4 classes. Their teachers will lead, with Primary 5 maths leaders at the tables.',
       'cascade-me': 'Gemini adapted the lesson into two shorter sessions, and says what it changed and why. She checks it and approves.',
-      pack: 'Both plans are ready to print, with a record of what Gemini did and what she decided.',
+      pack: 'Both plans are ready, with a record of what Gemini did and what she decided. She can copy them into a Google Doc or Word for her last changes. Try the buttons.',
     } },
   SECOND, THIRD,
 ];

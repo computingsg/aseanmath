@@ -12,6 +12,8 @@ export function packHTML(pack) {
   doc.querySelectorAll('ol.outs, ol.basket').forEach(o => o.replaceWith(...[...o.children].flatMap(li => { const inner = li.children.length === 1 && li.firstElementChild.tagName === 'DIV' ? li.firstElementChild : li; const first = el('p'); const rest = [];
     for (const n of [...inner.childNodes]) (rest.length || (n.nodeType === 1 && /^(P|OL|UL|TABLE|DIV)$/.test(n.tagName)) ? rest : first.childNodes.length || n.nodeType !== 3 || n.textContent.trim() ? { push: x => first.append(x) } : { push: () => {} }).push(n);
     return [first, ...rest]; })));
+  // cards that are cut apart become one row of a table, with a cell for each card
+  doc.querySelectorAll('.cut-row').forEach(r => { const t = el('table'), tr = el('tr'); for (const c of [...r.children]) { const td = el('td'); td.append(...c.childNodes); tr.append(td); } t.append(tr); r.replaceWith(t); });
   doc.querySelectorAll('.block').forEach(x => x.before(el('br')));
   doc.querySelectorAll('.tag').forEach(t => t.replaceWith(t.textContent.trim() ? ` [${t.textContent.trim()}]` : ''));
   doc.querySelectorAll('span.id').forEach(s => { const b = el('b', s.textContent.trim()); s.replaceWith(b, ' '); });

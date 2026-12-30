@@ -104,6 +104,7 @@ Write this idea out as one task that is ready for my class.
 - Keep the maths topic and the level: ${d.year} ${t.lv}. Use no method from later years.
 - Use words and sentences that a ${d.year} ${t.lv} pupil can read alone. Set it in ${d.country}, with details that are true there.
 - Choose numbers that work out cleanly.
+- If pupils must hold different information, such as one clue for each partner, do not print that information in "for_pupils", or every pupil could answer alone. Put only the instructions that all pupils share in "for_pupils", and put each pupil's own information in "cards", one card for each. Otherwise leave "cards" empty.
 - Work out the answer step by step. Then check it in a second, different way, and show that check.
 - If there is no single right answer, give a model answer in "answer" and list what a good answer has.
 - Do not give marks for the competency. Say what I should listen for instead.
@@ -114,6 +115,7 @@ ${JSON_ONLY}
     "title": "a short name",
     "parts": ["part names that a pupil has to use"],
     "for_pupils": "the task, exactly as pupils will read it",
+    "cards": [{ "for": "who gets this card, such as Partner A", "text": "what only this pupil reads" }],
     "answer": "the answer, or a model answer",
     "working": ["each step of the working"],
     "second_check": "the answer checked in a different way",
@@ -140,11 +142,12 @@ ${brief.slice(at).replace(/\n\}$/, ',\n  "changes": ["what you changed, one item
 };
 
 const AI_RULE = {
-  none: 'No AI tool is used in the lesson. Pupils can still learn one true thing about AI without a screen, such as checking a claim that sounds sure.',
+  none: 'No AI is used or talked about with pupils.',
+  card: 'No AI tool and no screen. Pupils meet AI on a printed card that the teacher prepares, headed "Pretend AI answer". The card gives an answer that an AI tool might give, in one or two short sentences that sound sure. Pupils check it against their own working and say what they would keep or correct, and why. Write the exact words of each card. Use one card with a wrong answer that comes from a likely mistake, and where there is a second card or an exit task, make that one right, so that pupils cannot succeed by always saying that the AI is wrong. Say plainly that the teacher wrote the card.',
   screen: 'I may show an AI tool on the class screen and type myself. No pupil logs in or types, and no pupil\'s name, work or mark is typed in.',
 };
 const activityBlock = (a, i) => `Q${i + 1}. ${a.how === 'enabled' ? `A task that I approved, built on question ${a.q.n} of "${a.title}"` : `Question ${a.q.n} of "${a.title}", used as it is`} (${a.year} ${a.lv}). It builds: ${names(a.parts)}.
-${a.how === 'enabled' ? `Task for pupils: ${a.task.for_pupils}\nAnswer: ${a.task.answer}${a.task.working?.length ? `\nWorking: ${a.task.working.join(' ')}` : ''}${a.task.good_answer_has?.length ? `\nA good answer has: ${a.task.good_answer_has.join('; ')}` : ''}${a.task.listen_for ? `\nListen for: ${a.task.listen_for}` : ''}\nThe question it grew from: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}` : `Question: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}${a.q.opts ? ` Choices: ${a.q.opts.join(' / ')}.` : ''}\nAnswer: ${a.q.ans || a.q.sol.join(' ')}${a.q.list?.length ? `\nA good answer has: ${a.q.list.join('; ')}` : ''}`}`;
+${a.how === 'enabled' ? `Task for pupils: ${a.task.for_pupils}${a.task.cards?.length ? `\nCards, cut apart, so that each pupil sees only their own: ${a.task.cards.map(c => `[${c.for}] ${c.text}`).join(' ')}` : ''}\nAnswer: ${a.task.answer}${a.task.working?.length ? `\nWorking: ${a.task.working.join(' ')}` : ''}${a.task.good_answer_has?.length ? `\nA good answer has: ${a.task.good_answer_has.join('; ')}` : ''}${a.task.listen_for ? `\nListen for: ${a.task.listen_for}` : ''}\nThe question it grew from: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}` : `Question: ${a.q.text.replace(/\n/g, ' ')}${a.q.art ? ` (Drawing: ${a.q.art})` : ''}${a.q.opts ? ` Choices: ${a.q.opts.join(' / ')}.` : ''}\nAnswer: ${a.q.ans || a.q.sol.join(' ')}${a.q.list?.length ? `\nA good answer has: ${a.q.list.join('; ')}` : ''}`}`;
 
 const OUTCOME_RULES = `- Learning outcomes: three to five. Each starts with "Pupils can", then a verb for something I can see or hear (such as explain, show, compare, check, decide, justify, make), then the maths, then how. Do not use understand, know, learn, appreciate or be aware of. Write at least one outcome for the maths and one for`;
 const PLAN_KEYS = `"outcomes": [{ "id": "LO1", "text": "Pupils can ...", "kind": "maths, 21cc or ai", "parts": ["part names, for a 21cc outcome"] }]`;
@@ -167,7 +170,7 @@ Draft one lesson plan for my class. Build it on the activities below, which I ha
 
 MY CLASS
 Class: ${d.year} ${s.lv}${s.cls ? `, ${s.cls}` : ''}, ${d.country}. Length of the lesson: ${s.min} minutes.${s.know ? `\nWhat pupils already know, and what they find hard: ${s.know}` : ''}
-AI in the lesson: ${AI_RULE[s.ai]}${s.aiGoal ? '\nInclude one learning outcome about AI that fits this rule (kind "ai").' : ''}
+AI in the lesson: ${AI_RULE[s.ai]}${s.aiGoal && s.ai !== 'none' ? '\nInclude one learning outcome about AI that fits this rule (kind "ai"). It names something that pupils do, such as check a claim, say which question an answer really answers, or make a question clearer. A main activity must work towards it, not only an optional one.' : ''}${s.ai === 'card' ? '\nIn "materials", put one item for each card. It starts with the words Pretend AI answer card, followed by the words on the card.' : ''}
 
 THE APPROVED ACTIVITIES
 ${acts.map(activityBlock).join('\n\n')}
@@ -183,7 +186,7 @@ ${JSON_ONLY}
   "lesson": {
     "title": "a short name for the lesson",
     ${PLAN_KEYS},
-    "activities": [{ "id": "A1", "title": "a short name", "minutes": 10, "uses": "Q1 or none", "grouping": "class, groups, pairs or alone", "teacher_does": "what I do and say", "pupils_do": "what pupils do", "outcomes": ["LO1"], "ai_use": "none, or what I show on the class screen", "optional": false }],
+    "activities": [{ "id": "A1", "title": "a short name", "minutes": 10, "uses": "Q1 or none", "grouping": "class, groups, pairs or alone", "teacher_does": "what I do and say", "pupils_do": "what pupils do", "outcomes": ["LO1"], "ai_use": "${s.ai === 'screen' ? 'none, or what I show on the class screen' : s.ai === 'card' ? 'printed card, or none' : 'none'}", "optional": false }],
     "assessments": [{ "id": "AS1", "outcome": "LO1", "when": "during A2, or at the end", "task": "what pupils do to show it", "attained_if": "what I see or hear", "if_not": "what I do next" }],
     "materials": ["what I need to prepare"],
     "support": "for pupils who are stuck",
@@ -217,13 +220,14 @@ THE PUPILS IT MUST REACH
 Levels: ${s.levels.map(l => `${d.year} ${l}`).join(', ')}. About ${s.size || 'the whole level'}.
 What these pupils are like: ${s.profile || 'mixed readiness; say what you assumed in "unsure"'}
 Each session lasts ${s.min} minutes. Where and when: ${s.where}. To finish within: ${s.weeks} weeks.
-AI in the sessions: ${AI_RULE[s.ai]} Student leaders never operate an AI tool.
+AI in the sessions: ${AI_RULE[s.ai]} Student leaders never operate an AI tool.${s.ai === 'none' ? ' Leave out any outcome about AI.' : ''}
 
 WHAT THE PLAN MUST HAVE
 - If the approved lesson has an optional activity about another country, keep it optional, and keep what it says about that country unchanged.
 - "adaptations": what you changed from the approved lesson for these pupils and these leaders, and why. If you change a task, name it (Q1, Q2 ...). Keep the approved tasks and their answers correct. If you change a number for a younger or older level, work out the new answer and say so.
 - A briefing for the leaders: what happens in it, and what a leader can do at the end of it, so that I know who is ready to lead.
 ${OUTCOME_RULES} every part that the approved lesson builds.
+- Keep every learning outcome that the lesson itself works towards: the maths, each 21cc part${s.ai === 'none' ? '' : ', and the outcome about AI if the lesson has one'}. Keep its "kind" and its "parts". You may make its words simpler for these pupils, but do not drop it. An outcome of the optional activity may be left out.
 - Sessions: each one says who leads it, and what the leader does and what pupils do, step by step, with minutes that add up to the session. Every outcome needs at least one session.
 - Assessments: at least one for every outcome, light enough for a leader to run. Each says what pupils do, what shows the outcome is attained, who collects the evidence, and what happens if it is not attained.
 - A week-by-week rollout that names who does what.
@@ -237,7 +241,7 @@ ${JSON_ONLY}
     "adaptations": [{ "change": "what you changed", "why": "why it suits these pupils or leaders" }],
     ${PLAN_KEYS},
     "leader_brief": { "minutes": 30, "steps": ["what happens in the briefing"], "ready_when": ["what a leader can do at the end of it"] },
-    "sessions": [{ "id": "S1", "title": "a short name", "minutes": ${s.min}, "led_by": "who leads", "steps": [{ "minutes": 5, "leader_does": "what the leader does and says", "pupils_do": "what pupils do" }], "outcomes": ["LO1"], "ai_use": "none, or what a teacher shows" }],
+    "sessions": [{ "id": "S1", "title": "a short name", "minutes": ${s.min}, "led_by": "who leads", "steps": [{ "minutes": 5, "leader_does": "what the leader does and says", "pupils_do": "what pupils do" }], "outcomes": ["LO1"], "ai_use": "${s.ai === 'screen' ? 'none, or what a teacher shows' : s.ai === 'card' ? 'printed card, or none' : 'none'}" }],
     "assessments": [{ "id": "AS1", "outcome": "LO1", "when": "in S1, or after", "task": "what pupils do to show it", "attained_if": "what the leader sees or hears", "collected_by": "who keeps the evidence", "if_not": "what happens next" }],
     "rollout": [{ "when": "Week 1", "what": "what happens", "who": "who does it" }],
     "safeguards": ["what leaders must not do, and when they call a teacher"],

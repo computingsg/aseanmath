@@ -614,3 +614,16 @@ body.in-flow .head{display:none}
 @media print{#flow{min-height:0;display:block}.turn,.coach,.wiz-nav,.beats,.flow-top{display:none!important}}
 .aibox{margin-top:14px}
 .ed:empty{display:inline-block;min-width:10em;min-height:1.3em;vertical-align:bottom;outline:2px dashed var(--no);border-radius:4px}
+
+/* the review of 30 December: the teacher's own view, cut-apart cards, the optional activity shown apart, the plan's status */
+.c9.opt{border-style:dotted;background:none}
+.vrow .vmine.open{outline:3px solid var(--no);outline-offset:4px;border-radius:8px}
+.ed.ai-ed:empty{outline-color:var(--line)}
+.cut{margin:10px 0}
+.cut-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0;margin-top:6px}
+.cut-card{border:2px dashed var(--ink);padding:10px 12px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-inside:avoid}
+.cut-card+.cut-card{margin-left:-2px}
+.cut-card p{margin-top:4px;font-size:18px}
+.standing{font-size:15px;font-weight:700;margin-top:4px}
+.standing.eg{background:var(--tip-bg);border-radius:8px;padding:8px 12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media (max-width:600px){.cut-card+.cut-card{margin-left:0;margin-top:-2px}}

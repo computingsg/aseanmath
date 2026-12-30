@@ -636,3 +636,9 @@ dialog.video::backdrop{background:rgba(0,30,45,.75)}
 .video-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 dialog.video video{display:block;width:100%;aspect-ratio:16/9;max-height:76vh;background:#000;border-radius:8px}
 dialog.video .small{margin-top:8px}
+
+/* the steps inside the real Gemini */
+.gem-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px 24px;padding-left:1.3em;margin:0}
+.gem-steps>li{margin:0}
+.gem-steps img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
+.gem-if{margin-top:14px}

@@ -41,12 +41,12 @@ const ENTRIES = [
   ['need', 'Start from my pupils', 'I noticed something in class, such as one pupil doing all the group work. Start from that.', 'Example: Ms Devi, Primary 2, group work'],
 ];
 // The narrated video of each example. The files are teach/video/example-1.mp4 to example-3.mp4
-const VIDEOS = ['2 min 39 s', '2 min 25 s', '2 min 41 s'];
+const VIDEOS = ['3 min 32 s', '3 min 18 s', '3 min 34 s'];
 const videoLink = i => h('button', { class: 'linkish watch', type: 'button', 'aria-label': `Watch the video, ${ENTRIES[i][1]}, ${VIDEOS[i]}`, onclick: () => openVideo(i) }, h('span', { 'aria-hidden': 'true' }, '▶'), ` Watch the video · ${VIDEOS[i]}`);
 function openVideo(i) {
   const src = `video/example-${i + 1}`, box = h('dialog', { class: 'video', 'aria-label': `Video: ${ENTRIES[i][1]}`, onclose: () => box.remove(), onclick: e => { if (e.target === box) box.close(); } },
     h('div', { class: 'video-in' }, h('div', { class: 'video-top' }, h('b', {}, ENTRIES[i][1]), h('button', { class: 'btn ghost small', type: 'button', onclick: () => box.close() }, 'Close')),
-      h('video', { src: `${src}.mp4?v=1`, poster: `${src}.jpg?v=1`, controls: true, autoplay: true, playsinline: true, preload: 'metadata' }),
+      h('video', { src: `${src}.mp4?v=2`, poster: `${src}.jpg?v=2`, controls: true, autoplay: true, playsinline: true, preload: 'metadata' }),
       h('p', { class: 'small' }, 'The words are on the screen too. The voice was made by a computer.')));
   document.body.append(box); box.showModal();
 }
@@ -100,7 +100,7 @@ const add = (el, ...kids) => el.append(...kids.flat(3).filter(x => x != null && 
 const tell = (out, kind, text) => { out.className = 'say ' + kind; out.textContent = text; out.hidden = false; };
 
 /* ---------- reading what Gemini wrote ---------- */
-const NOT_READ = 'This page could not read that reply. Ask Gemini: “Give your last answer again as one JSON code block, with nothing else.” Then paste the new reply here.';
+const NOT_READ = 'This page could not read that reply. Check that you used the copy button under Gemini\'s answer. If you did, ask Gemini: “Give your last answer again as one JSON code block, with nothing else.” Then paste the new reply here.';
 const str = v => (v == null ? '' : Array.isArray(v) ? v.map(str).join('; ') : typeof v === 'object' ? Object.values(v).map(str).join('; ') : String(v)).trim();
 const arr = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
 const num = v => { const n = parseFloat(str(v)); return Number.isFinite(n) ? n : 0; };
@@ -178,7 +178,17 @@ const card = (on, pick, title, text, extra) => h('button', { type: 'button', cla
 const bullets = (items, tag = 'ul') => h(tag, {}, items.map(x => h('li', {}, x)));
 
 /** Copy a prompt, paste the reply back. `read` turns the reply into the page's own shape, or throws a message for the teacher. */
-function aiBox({ prompt, draftNo = 1, read, done }) {
+/** What the real Gemini looks like at each step. The pictures were taken signed out, on 30 December 2026. */
+const inGemini = open => h('details', { class: 'peek gem', open: !!open }, h('summary', {}, 'New to Gemini? See what to expect'),
+  h('ol', { class: 'gem-steps' }, [
+    ['Click the “Ask Gemini” box and paste the prompt.', 'Press Ctrl and V. On a Mac, press ⌘ and V. On a tablet, press and hold, then tap Paste.', 'The start page of Gemini, with the “Ask Gemini” box marked'],
+    ['Press the arrow to send it.', 'The prompt is long and ends with some code. That is fine.', 'The prompt pasted into Gemini, with the blue arrow button marked'],
+    ['Wait up to a minute. The reply looks like computer code.', 'That is right. It is written for this page to read, and the page turns it into plain words for you.', 'A reply from Gemini, which looks like computer code'],
+    ['Go to the end and press the copy button under the answer.', 'Gemini says “Copied to clipboard”. Do not use “Copy path” inside the code, because it copies only one line.', 'The end of the reply, with the copy button under it marked'],
+  ].map(([what, more, alt], i) => h('li', {}, h('img', { src: `img/gemini-${i + 1}.jpg?v=1`, alt, loading: 'lazy', width: 900, height: i ? [467, 446, 467][i - 1] : 450 }), h('b', {}, what), ' ', more))),
+  h('p', { class: 'gem-if' }, h('b', {}, 'Then come back to this page, '), 'paste the reply and press “Read the reply”. If the page cannot read it, it tells you what to ask Gemini.'),
+  h('p', { class: 'small' }, 'These are pictures of the real Gemini, used without signing in. Yours may look a little different.'));
+function aiBox({ prompt, draftNo = 1, read, done, how }) {
   const out = h('p', { class: 'say', hidden: true, role: 'alert' });
   const box = h('textarea', { rows: 5, 'aria-label': 'Gemini\'s reply', placeholder: 'Paste Gemini\'s whole reply here' });
   const go = () => { try { const raw = readJSON(box.value); done(read(raw), arr(raw.changes).map(str).filter(Boolean)); } catch (e) { tell(out, 'no', e.message); } };
@@ -187,10 +197,10 @@ function aiBox({ prompt, draftNo = 1, read, done }) {
       h('li', {}, h('b', {}, draftNo > 1 ? `Copy the prompt for draft ${draftNo}. ` : 'Copy the prompt. '), draftNo > 1 ? 'It carries the earlier draft and your feedback.' : 'It carries everything that Gemini needs.',
         h('div', { class: 'tool-row' }, h('button', { class: 'btn small', type: 'button', onclick: e => copy(prompt, e.target) }, 'Copy the prompt')),
         h('details', { class: 'peek' }, h('summary', {}, 'Read the prompt'), h('pre', { class: 'prompt', tabindex: '0' }, prompt))),
-      h('li', {}, h('b', {}, 'Paste it into Gemini. '), h('a', { href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Open Gemini in a new tab')),
-      h('li', {}, h('b', {}, 'Copy Gemini\'s reply and paste it here. '), 'Use the copy button under its answer.', box,
+      h('li', {}, h('b', {}, 'Paste it into Gemini and send it. '), h('a', { href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Open Gemini in a new tab')),
+      h('li', {}, h('b', {}, 'Copy Gemini\'s reply and paste it here. '), 'It looks like computer code, and that is fine. Use the copy button under the answer.', box,
         h('div', { class: 'tool-row' }, h('button', { class: 'btn small', type: 'button', onclick: go }, 'Read the reply')))),
-    out);
+    out, inGemini(how));
 }
 
 /** The teacher's decision on a draft: tick what they checked, then approve, send back or reject. An example shows the decision its teacher took. */
@@ -515,8 +525,8 @@ function drawCheckAi(stage) {
   const p = S.pick;
   add(stage, questionCard(S.topic, p.q, true),
     jobs('It judges the question against the nine E21CC, with a reason for each, and suggests three ways to improve it.', 'You carry the prompt to Gemini and bring its reply back. On the next screen you set it beside your own view and judge it.'),
-    p.ai && h('p', { class: 'say ok' }, h('b', {}, 'Gemini\'s reply is in. '), DEMO ? '' : 'Press Next to judge it. To use another reply, paste it below.'),
-    aiBox({ prompt: checkPrompt(SG, S.topic, p.q, S.goal), read: READ.check, done: data => {
+    p.ai && h('p', { class: 'say ok' }, h('b', {}, 'Gemini\'s reply is in. '), DEMO ? 'In this example it was written in advance.' : 'Press Next to judge it. To use another reply, paste it below.'),
+    aiBox({ prompt: checkPrompt(SG, S.topic, p.q, S.goal), how: DEMO, read: READ.check, done: data => {
       p.ai = data; const differ = firstDiffers(p); p.mine = Object.fromEntries(Object.keys(PARTS).filter(k => !differ.includes(k)).map(k => [k, data.parts[k].verdict])); p.route = differ.length ? null : suggested(p); p.en = null; p.judged = ''; p.solved = false;
       note('ai', 'check', `Gemini judged question ${p.q.n} of “${S.topic.title}” against the nine E21CC, and suggested ${data.ideas.length} ideas.`); go('check-me');
     } }));

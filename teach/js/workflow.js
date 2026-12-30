@@ -40,6 +40,16 @@ const ENTRIES = [
   ['goal', 'Start from an E21CC', 'I want my pupils to build one, such as information skills. Find me the maths for it.', 'Example: Mr Faizal, Primary 5, information skills'],
   ['need', 'Start from my pupils', 'I noticed something in class, such as one pupil doing all the group work. Start from that.', 'Example: Ms Devi, Primary 2, group work'],
 ];
+// The narrated video of each example. The files are teach/video/example-1.mp4 to example-3.mp4
+const VIDEOS = ['2 min 39 s', '2 min 25 s', '2 min 41 s'];
+const videoLink = i => h('button', { class: 'linkish watch', type: 'button', 'aria-label': `Watch the video, ${ENTRIES[i][1]}, ${VIDEOS[i]}`, onclick: () => openVideo(i) }, h('span', { 'aria-hidden': 'true' }, '▶'), ` Watch the video · ${VIDEOS[i]}`);
+function openVideo(i) {
+  const src = `video/example-${i + 1}`, box = h('dialog', { class: 'video', 'aria-label': `Video: ${ENTRIES[i][1]}`, onclose: () => box.remove(), onclick: e => { if (e.target === box) box.close(); } },
+    h('div', { class: 'video-in' }, h('div', { class: 'video-top' }, h('b', {}, ENTRIES[i][1]), h('button', { class: 'btn ghost small', type: 'button', onclick: () => box.close() }, 'Close')),
+      h('video', { src: `${src}.mp4?v=1`, poster: `${src}.jpg?v=1`, controls: true, autoplay: true, playsinline: true, preload: 'metadata' }),
+      h('p', { class: 'small' }, 'The words are on the screen too. The voice was made by a computer.')));
+  document.body.append(box); box.showModal();
+}
 // screen → [step, whose turn, title]
 const SCREENS = {
   goal: ['choose', 'me', 'Which E21CC do you want your pupils to build?'],
@@ -902,6 +912,7 @@ function render(top) {
   if (!DEMO && !flow().includes(S.at)) S.at = flow().at(-1);
   const at = DEMO ? V.at : S.at, [step, who, title] = SCREENS[at], si = STEPS.findIndex(s => s[0] === step), beat = who === 'ai' ? 1 : /-me$|^pack$/.test(at) ? 2 : 0, stage = $('stage'), nav = $('nav');
   $('flow-what').textContent = DEMO ? `Example ${DEMO.n + 1} of 3 · ${ENTRIES[DEMO.n][1]}` : `Your plan · ${ENTRIES.find(e => e[0] === S.entry)[1]}`;
+  if (DEMO) $('flow-what').append(' ', videoLink(DEMO.n));
   const steps = $('steps'); steps.innerHTML = '';
   steps.append(...STEPS.map(([, name], n) => h('li', { class: n < si ? 'done' : '', 'aria-current': n === si ? 'step' : null }, h('span', { class: 'n' }, n < si ? '✓' : String(n + 1)), h('span', {}, name))));
   const beats = $('beats'); beats.innerHTML = '';
@@ -936,7 +947,7 @@ function drawStart() {
     under && h('div', { class: 'resume' }, h('p', {}, h('b', {}, 'You have a plan under way. '), [S.topic && `Primary ${S.topic.lv}, ${S.topic.title}`, S.goal.length && names(S.goal)].filter(Boolean).join(' · '), '.'), h('button', { class: 'btn', type: 'button', onclick: () => go(S.at) }, 'Continue my plan')),
     h('h2', {}, 'Where do you want to start?'),
     h('div', { class: 'entries' }, ENTRIES.map(([k, name, text, eg], i) => h('div', { class: 'entry' }, h('span', { class: 'n' }, String(i + 1)), h('h3', {}, name), h('p', {}, `“${text}”`),
-      h('div', { class: 'tool-row' }, h('button', { class: 'btn', type: 'button', onclick: e => begin(k, e.target) }, 'Start'), h('button', { class: 'btn ghost', type: 'button', onclick: () => startDemo(i) }, 'Watch an example')), h('p', { class: 'small' }, eg)))),
+      h('div', { class: 'tool-row' }, h('button', { class: 'btn', type: 'button', onclick: e => begin(k, e.target) }, 'Start'), h('button', { class: 'btn ghost', type: 'button', onclick: () => startDemo(i) }, 'Watch an example')), h('p', { class: 'small' }, eg), videoLink(i)))),
     h('p', { class: 'small' }, h('button', { class: 'linkish', type: 'button', onclick: () => openFile($('start-out')) }, 'Open a plan that you saved as a file')),
     h('p', { class: 'say', id: 'start-out', hidden: true, role: 'alert' }),
     h('h2', {}, 'Every step has the same three beats'),
@@ -1000,3 +1011,4 @@ if (url.searchParams.has('example')) startDemo(Math.min(2, Math.max(0, (+url.sea
 else if (url.searchParams.get('t') && !S.pick && !S.acts.length) {   // the topic finder links here with a topic
   loadTopics().then(d => { const t = d.topics.find(x => x.id === url.searchParams.get('t')); if (!t) return; S = { ...blank(), entry: 'topic', lv: t.lv, topic: slim(t) }; go('question'); }).catch(() => {});
 }
+if (/^[123]$/.test(url.searchParams.get('video') ?? '')) openVideo(url.searchParams.get('video') - 1);   // a link straight to one video

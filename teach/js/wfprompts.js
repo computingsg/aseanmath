@@ -1,7 +1,7 @@
 // The prompts of the lesson workflow (workflow.html). Each one asks Google Gemini for ONE JSON object, so that the page
 // can read the reply that the teacher pastes back and lay it out for judging. A chatbot cannot open the country sites,
 // so every prompt carries the question itself. Change a reply's keys here and in the reader of workflow.js together.
-import { PARTS, PART_OF, GROUPS } from './kinds.js?v=2';
+import { PARTS, GROUPS } from './kinds.js?v=2';
 
 export const DIFFICULTY = ['', 'Warm-up', 'Practice', 'Challenge'];
 export const urlOf = (code, id) => `https://computing.sg/math${code}/#/t/${id}`;
@@ -26,40 +26,14 @@ THE RULE: a part counts only if the pupil has to use it to answer. A festival, a
 const JSON_ONLY = `REPLY FORMAT
 Reply with one JSON object in a code block and nothing else, so that my planning page can read it. Use exactly the keys shown. Write every value in plain English that a teacher can read. Inside the values use no Markdown, no line breaks and no double quotation marks. Write maths in plain text, such as 3/4, 2 × 5 and 40 min.`;
 
-/** For a whole page: which of its questions could most naturally gain each part that nothing builds yet. */
-export const matchPrompt = (d, t, qs, targets, missing) => `${ROLE(d)}
-
-THE TOPIC I AM TEACHING
-The page "${t.title}" (${d.year} ${t.lv}, ${d.country}; unit: ${t.unit}) on ${d.name}: ${urlOf(d.code, t.id)}
-${t.syl?.length ? `Syllabus: ${t.syl.map(s => `${s[1]} (${s[0]}: ${s[2]}${s[3] ? ', in part' : ''})`).join('; ')}` : t.link ? `Syllabus note on the page: ${t.link}` : 'The page is enrichment.'}
-
-ITS QUESTIONS
-${qs.map(q => `Question ${q.n} (${DIFFICULTY[q.lv]}${q.think && PART_OF[q.think] ? `; labelled on the site as building ${PARTS[PART_OF[q.think]][1].toLowerCase()}` : ''}): ${q.text.replace(/\n/g, ' ')}${q.art ? ` (Drawing: ${q.art})` : ''}${q.opts ? ` Choices: ${q.opts.join(' / ')}.` : ''}${q.ans ? ` Answer: ${q.ans}` : ''}`).join('\n')}
-
-${NINE}
-
-MY LESSON
-I want the lesson to develop: ${names(targets)}.
-Nothing on this page or in my plan builds these yet: ${names(missing)}.
-
-TASK
-For each part that nothing builds yet, choose the question of this page that could gain it most naturally, without changing its maths or its level. Say in one sentence what would change. Use one question for at most two parts.
-If no question suits a part, put the part in "no_match" and say why. Do not force a match.
-I will choose which suggestions to take, and judge each question myself before anything is written.
-
-${JSON_ONLY}
-{
-  "matches": [{ "part": "a part name", "question": 3, "how": "what would change in the question, in one sentence", "why": "why this question suits the part" }],
-  "no_match": [{ "part": "a part name", "why": "why no question of this page suits it" }]
-}`;
-
-export const assessPrompt = (d, t, q) => `${ROLE(d)}
+/** One round trip for step 2: Gemini judges the question against the nine parts, and suggests three ways to improve it. */
+export const checkPrompt = (d, t, q, goal) => `${ROLE(d)}
 
 ${questionBlock(d, t, q)}
 
 ${NINE}
 
-TASK
+TASK 1: JUDGE THE QUESTION
 Judge this one question, as it is written, against each of the nine parts. Do not rewrite it.
 - "yes": the pupil has to use the part to answer.
 - "partly": the part is there, but a pupil can get the answer without it.
@@ -67,13 +41,24 @@ Judge this one question, as it is written, against each of the nine parts. Do no
 Quote the exact words of the question that are your evidence. If there are none, write "none".
 You see the question as text. If a drawing or the rest of the page could change your verdict, say so in "cannot_tell".
 
+TASK 2: SUGGEST THREE IDEAS
+${goal.length ? `I want my pupils to build ${names(goal)}.` : 'Choose the one or two parts that this question could gain most naturally without changing its maths, and name them in "easiest_to_add".'} Give three different ideas for changing or extending the question so that pupils have to use ${goal.length ? names(goal) : 'those parts'} to answer it. If the question already makes pupils use them, give ideas that make it stronger.
+- Idea 1 is a small change, such as one follow-up question.
+- Idea 2 changes what pupils do with the question.
+- Idea 3 is bolder, and still fits one lesson.
+Keep the same maths topic and the same level (${d.year} ${t.lv}). Use nothing from later years. Set every idea in ${d.country}, with details that are true there.
+Do not write the full task yet. I will judge your verdicts first. Then I will choose one idea, or ask for others.
+
 ${JSON_ONLY}
 {
   "parts": {
 ${Object.keys(PARTS).map(k => `    "${k}": { "verdict": "yes, partly or no", "evidence": "words quoted from the question, or none", "reason": "one sentence" }`).join(',\n')}
   },
   "easiest_to_add": ["one or two part names that this question could gain without changing its maths"],
-  "cannot_tell": "what you could not judge, or none"
+  "cannot_tell": "what you could not judge, or none",
+  "ideas": [
+    { "title": "a short name", "parts": ["part names it builds"], "change": "what changes in the question, in one or two sentences", "pupils_do": "what pupils do or say", "needed_because": "why a pupil cannot answer without this part", "watch_out": "one risk, or one thing I should check" }
+  ]
 }`;
 
 const judged = final => {
